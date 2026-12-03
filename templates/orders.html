@@ -127,14 +127,20 @@
       } else alert('Ошибка при смене статуса');
     }
 
-    async function cancelOrder(orderId) {
-      const resp = await fetch(`/orders/${orderId}/cancel/`);
-      const data = await resp.json();
+    async function returnOrder(orderId) {
+      if (!confirm('Оформить возврат по этому заказу? Будет создан фискальный чек возврата.')) return;
+      const reason = prompt('Причина возврата (необязательно):', '') || '';
+      const resp = await fetch(`/orders/${orderId}/return/`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason })
+      });
+      const data = await resp.json().catch(() => ({}));
       if (data.ok) {
-        alert('Заказ отменён');
+        alert('Возврат оформлен' + (data.fiscal ? ' (фискальный чек возврата создан)' : ''));
         const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
         if (cell) setCellEmpty(cell);
-      } else alert('Ошибка при отмене заказа');
+      } else alert('Ошибка при оформлении возврата');
     }
 
     function reprintReceipt(orderId) {
@@ -194,6 +200,11 @@
       btn.textContent = '❓';
       btn.onclick = (e) => { e.stopPropagation(); toggleProblem(null, order.id); };
       actions.appendChild(btn);
+
+      const retBtn = document.createElement('button');
+      retBtn.textContent = '↩ Возврат';
+      retBtn.onclick = (e) => { e.stopPropagation(); returnOrder(order.id); };
+      actions.appendChild(retBtn);
     }
   </script>
 </head>

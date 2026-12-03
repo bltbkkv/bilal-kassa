@@ -146,3 +146,28 @@ class PromotionAdmin(admin.ModelAdmin):
     list_display = ("name", "percent", "category", "product", "weekdays", "date_from", "date_to", "is_active")
     list_editable = ("is_active",)
     list_filter = ("is_active",)
+
+
+# ===================== ФПО: фискальные чеки =====================
+from .models import FiscalReceipt
+from .fiscal import send as _fiscal_send
+
+
+@admin.register(FiscalReceipt)
+class FiscalReceiptAdmin(admin.ModelAdmin):
+    list_display = ("id", "kind", "status", "total", "payment_method",
+                    "created_at", "fiscal_sign", "sent_at", "attempts")
+    list_filter = ("status", "kind", "payment_method")
+    search_fields = ("id", "fiscal_sign", "operator_doc_id", "order__id")
+    readonly_fields = ("created_at", "sent_at", "fiscal_sign", "operator_doc_id",
+                       "qr", "attempts", "items", "error")
+    date_hierarchy = "created_at"
+    actions = ("resend_selected",)
+
+    @admin.action(description="Дослать выбранные чеки в ГНС")
+    def resend_selected(self, request, queryset):
+        ok = 0
+        for r in queryset:
+            if _fiscal_send(r.id):
+                ok += 1
+        self.message_user(request, f"Принято ГНС: {ok} из {queryset.count()}")

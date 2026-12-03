@@ -189,6 +189,16 @@ class Order(models.Model):
     manual_discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="Ручная скидка, %")
     discount_note = models.CharField(max_length=200, blank=True, default="", verbose_name="Причина скидки")
 
+    # ФПО: способ оплаты (попадает в фискальный чек) и факт возврата.
+    PAYMENT_CHOICES = [('cash', 'Наличные'), ('card', 'Карта')]
+    payment_method = models.CharField(max_length=10, choices=PAYMENT_CHOICES, default='cash', verbose_name="Оплата")
+    returned = models.BooleanField(default=False, verbose_name="Возврат оформлен")
+    returned_at = models.DateTimeField(null=True, blank=True, verbose_name="Время возврата")
+    returned_by = models.ForeignKey(
+        'Employee', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='returned_orders', verbose_name="Возврат оформил"
+    )
+
     class Meta:
         db_table = "orders"
 
@@ -359,3 +369,73 @@ class Promotion(models.Model):
             if not parts or any(not p.isdigit() or int(p) > 6 for p in parts):
                 raise ValidationError("Дни недели: цифры 0–6 через запятую")
             self.weekdays = ",".join(parts)
+
+
+class FiscalReceipt(models.Model):
+    """Фискальный чек ФПО: продажа (приход) или возврат прихода.
+
+    Создаётся на каждую продажу и на каждый возврат, затем уходит оператору ФПО
+    и в ГНС. Это ОТДЕЛЬНАЯ неизменяемая запись (снимок позиций в items), а не
+    ссылка на меняющийся заказ — так фискальные данные не «поедут», если заказ
+    потом тронут. Поля оператора (fiscal_sign/qr/operator_doc_id) заполняются,
+    когда оператор принял чек; до подключения реального оператора их ставит
+    заглушка (см. orders/fiscal/providers.py).
+    """
+    KIND_CHOICES = [('sale', 'Приход (продажа)'), ('return', 'Возврат прихода')]
+    STATUS_CHOICES = [
+        ('pending', 'В очереди на отправку'),
+        ('offline', 'Офлайн-очередь (нет связи)'),
+        ('sent', 'Принят ГНС'),
+        ('failed', 'Ошибка отправки'),
+    ]
+    PAYMENT_CHOICES = [('cash', 'Наличные'), ('card', 'Карта')]
+
+    id = models.AutoField(primary_key=True)
+    order = models.ForeignKey(
+        Order, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='fiscal_receipts', verbose_name="Заказ"
+    )
+    parent = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='returns', verbose_name="Чек продажи (для возврата)"
+    )
+    kind = models.CharField(max_length=10, choices=KIND_CHOICES, default='sale', verbose_name="Тип")
+    payment_method = models.CharField(max_length=10, choices=PAYMENT_CHOICES, default='cash', verbose_name="Оплата")
+    created_at = models.DateTimeField(default=get_true_now_utc, verbose_name="Время чека")
+    cashier = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, verbose_name="Кассир")
+
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    discount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Налоги (суммы включены в total). Ставки берутся из настроек на момент чека.
+    vat_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="НДС, %")
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="НДС, сом")
+    sales_tax_rate = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="НсП, %")
+    sales_tax_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0, verbose_name="НсП, сом")
+
+    items = models.JSONField(default=list, blank=True, verbose_name="Позиции (снимок)")
+    reason = models.CharField(max_length=255, blank=True, default="", verbose_name="Причина возврата")
+
+    # Поля, которые заполняет оператор ФПО / ГНС при приёме чека.
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='pending', verbose_name="Статус")
+    fiscal_sign = models.CharField(max_length=64, blank=True, default="", verbose_name="Фискальный признак (ФПД)")
+    operator_doc_id = models.CharField(max_length=64, blank=True, default="", verbose_name="ID документа у оператора")
+    qr = models.CharField(max_length=512, blank=True, default="", verbose_name="QR/ссылка чека")
+    sent_at = models.DateTimeField(null=True, blank=True, verbose_name="Отправлен")
+    error = models.CharField(max_length=512, blank=True, default="", verbose_name="Последняя ошибка")
+    attempts = models.PositiveIntegerField(default=0, verbose_name="Попыток отправки")
+
+    class Meta:
+        db_table = "fiscal_receipts"
+        verbose_name = "Фискальный чек"
+        verbose_name_plural = "Фискальные чеки (ФПО)"
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        label = "Возврат" if self.kind == "return" else "Чек"
+        return f"{label} #{self.id} — {self.total} сом [{self.get_status_display()}]"
+
+    @property
+    def is_delivered(self) -> bool:
+        return self.status == "sent"

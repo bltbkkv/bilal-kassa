@@ -304,7 +304,8 @@ def submit_order(request):
         manual_discount_percent=manual_pct,
         note=data.get('note', ''),
         status='pending',
-        order_type=data.get('order_type', 'here')
+        order_type=data.get('order_type', 'here'),
+        payment_method=('card' if data.get('payment_method') == 'card' else 'cash'),
     )
     order.save()
 
@@ -318,6 +319,14 @@ def submit_order(request):
         )
 
     print_receipt_async(order)
+
+    # ФПО: фискальный чек продажи. В фоне, кассира не блокирует; любые сбои
+    # фискализации не должны мешать принять заказ.
+    try:
+        from .fiscal import create_sale
+        create_sale(order)
+    except Exception as e:
+        print(f"[fiscal] чек продажи не создан: {e}")
 
     # возвращаем только информацию о заказе, без items
     return JsonResponse({
@@ -1071,6 +1080,50 @@ def cancel_order(request, order_id):
 
     order.save()
     return JsonResponse({'ok': True, 'order_cancelled': True})
+
+
+@csrf_exempt
+def return_order(request, order_id):
+    """Возврат заказа через ФПО. Если по заказу был фискальный чек продажи —
+    оформляется фискальный чек возврата прихода (уходит в очередь ГНС). Если
+    продажа ещё не фискализирована (черновик) — просто аннулируем, фискальный
+    чек не нужен. Заменяет прежнюю «отмену»."""
+    order = get_object_or_404(Order, id=order_id)
+    emp = Employee.objects.filter(id=request.session.get("employee_id")).first()
+
+    reason = ""
+    if request.body:
+        try:
+            reason = (json.loads(request.body.decode("utf-8")) or {}).get("reason", "") or ""
+        except Exception:
+            reason = ""
+
+    receipt = None
+    had_sale = order.fiscal_receipts.filter(kind="sale").exists()
+    if had_sale and not order.returned:
+        try:
+            from .fiscal import create_return
+            receipt = create_return(order, by=emp, reason=reason)
+        except Exception as e:
+            print(f"[fiscal] чек возврата не создан: {e}")
+
+    now = get_true_now_utc()
+    order.returned = True
+    order.returned_by = emp
+    order.returned_at = now
+    # Для совместимости со старой отчётностью и возврата напитков на склад
+    # (сигнал handle_order_cancellation) помечаем заказ как отменённый.
+    order.cancelled = True
+    order.cancelled_by = emp
+    order.cancelled_at = now
+    order.save()
+
+    return JsonResponse({
+        "ok": True,
+        "returned": True,
+        "fiscal": bool(receipt),
+        "fiscal_status": receipt.status if receipt else ("no_sale" if not had_sale else "exists"),
+    })
 
 
 from django.http import JsonResponse

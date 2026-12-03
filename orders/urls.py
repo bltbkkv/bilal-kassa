@@ -53,6 +53,9 @@ urlpatterns = [
     path('orders/<int:order_id>/cancel/', views.cancel_order, name='cancel_order'),
     path('order-items/<int:item_id>/cancel/', views.cancel_order_item, name='cancel_order_item'),
 
+    # возврат заказа через ФПО (заменяет «отмену» в интерфейсе кассы)
+    path('orders/<int:order_id>/return/', views.return_order, name='return_order'),
+
     # переключение оплаты
     path("orders/<int:order_id>/toggle-paid/", views.toggle_paid, name="toggle_paid"),
 
