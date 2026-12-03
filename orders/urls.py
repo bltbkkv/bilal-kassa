@@ -57,9 +57,6 @@ urlpatterns = [
     # переключение оплаты
     path("orders/<int:order_id>/toggle-paid/", views.toggle_paid, name="toggle_paid"),
 
-    # список готовых заказов
-    path('orders/ready/', views.orders_ready_list, name='orders_ready_list'),
-
     # повторная печать чека
     path('orders/<int:order_id>/receipt/reprint/', views.order_receipt_reprint, name='order_receipt_reprint'),
     path('orders/<int:order_id>/receipt/reprint2/', views.reprint_receipt_view, name='reprint_receipt_view'),
@@ -81,9 +78,6 @@ urlpatterns = [
     # порядок блюд/категорий (drag-and-drop в меню)
     path('update-dish-order/', views.update_dish_order, name='update_dish_order'),
     path('update-category-order/', views.update_category_order, name='update_category_order'),
-
-    # реклама на экране ожидания
-    path("reklama/", views.reklama_view, name="reklama"),
 
     # выход из киоска / завершение / проверка
     path("exit_kiosk", views.exit_kiosk, name="exit_kiosk"),

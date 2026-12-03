@@ -15,8 +15,11 @@ media/
 tts_cache/
 
 # Сборка
-/build/
+/build/dist/
+/build/Output/
+/build/*.zip
 /dist/
+/staticfiles/
 *.spec
 *.exe
 nuitka-crash-report.xml

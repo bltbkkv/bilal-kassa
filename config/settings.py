@@ -63,6 +63,10 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    # WhiteNoise сам отдаёт статику (CSS/JS) из приложения — не нужен ни --insecure,
+    # ни отдельный веб-сервер. Это навсегда убирает проблему «меню не реагирует»
+    # из-за неотданного cart.js.
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -96,10 +100,17 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
+# Папка для данных, в которую программа ПИШЕТ (база, фото блюд). По умолчанию —
+# папка проекта (удобно для разработки). В установленной на кассу версии задайте
+# BILAL_DATA_DIR в записываемое место (например, саму папку установки или
+# %PROGRAMDATA%\BilalKassa) — тогда база не будет упираться в права Program Files.
+DATA_DIR = Path(os.environ.get("BILAL_DATA_DIR", str(BASE_DIR)))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',  # путь к файлу базы
+        'NAME': DATA_DIR / 'db.sqlite3',  # путь к файлу базы
     }
 }
 
@@ -142,10 +153,16 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATICFILES_DIRS = [os.path.join(BASE_DIR, 'static')]
+# Куда collectstatic соберёт статику для рабочей сборки (её отдаёт WhiteNoise).
+STATIC_ROOT = BASE_DIR / 'staticfiles'
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_URL = '/media/'
-MEDIA_ROOT = BASE_DIR / 'media'
+MEDIA_ROOT = DATA_DIR / 'media'
 
 TIME_ZONE = 'Asia/Bishkek'
 USE_TZ = True

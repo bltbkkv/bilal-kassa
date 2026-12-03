@@ -1037,9 +1037,6 @@ def toggle_paid(request, order_id):
 
 
 # views.py
-def orders_ready_list(request):
-    orders = Order.objects.filter(status='ready').prefetch_related('items').order_by('-order_time')
-    return render(request, 'orders_ready.html', {'orders': orders})
 
 
 from django.shortcuts import render, get_object_or_404
@@ -2369,8 +2366,6 @@ def call_order_english(request, order_id):
 
 from django.shortcuts import render
 
-def reklama_view(request):
-    return render(request, "reklama.html")
 
 import subprocess
 from django.http import JsonResponse
