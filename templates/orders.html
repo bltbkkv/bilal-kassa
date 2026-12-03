@@ -1,0 +1,266 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Заказы — Готовятся</title>
+  <meta name="viewport" content="width=1024, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+  <style>
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', sans-serif;
+      background: #f0f2f5;
+    }
+    .topbar {
+      background: #1f1f1f; color: white; padding: 8px 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+      min-height: 44px;
+    }
+    .topbar .brand { font-size: 20px; font-weight: bold; }
+    .topbar .nav a { color: white; margin-left: 18px; font-weight: bold; text-decoration: none; }
+    .topbar .nav a:hover { color: #ffc107; }
+
+    .container { padding: 6px; max-width: 100%; margin: 0; }
+    h2 { margin: 6px 0 8px; font-size: 20px; color: #333; }
+
+    .order-grid {
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      grid-auto-rows: 129px;
+      gap: 2px;
+      padding: 0;
+      height: calc(100vh - 44px - 34px - 12px);
+    }
+
+    .order-cell {
+      border-radius: 8px;
+      padding: 4px;
+      text-align: center;
+      color: white;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      user-select: none;
+      font-size: 12px;
+    }
+    .order-cell.empty    { background: #6c757d; }
+    .order-cell.active   { background: #28a745; }
+    .order-cell.problem  { background: #dc3545; }
+    .order-cell.delivery { background: #ffc107; color: black; }
+
+    .order-label { font-size: 14px; font-weight: bold; margin-bottom: 2px; line-height: 1.2; }
+    .order-name  { font-size: 12px; margin: 2px 0; line-height: 1.2; }
+
+    .cell-actions {
+      display: flex; justify-content: center; gap: 4px; flex-wrap: wrap;
+    }
+    .cell-actions button {
+      background: #ffc107; border: none; border-radius: 6px;
+      padding: 8px 12px; font-size: 22px; cursor: pointer; color: black;
+      line-height: 1; min-width: 36px; min-height: 32px;
+    }
+    .order-cell button:hover { background: #e0a800; }
+
+    /* 📱 Телефон — вертикальный режим */
+@media (max-width: 768px) {
+  .topbar {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px;
+  }
+  .topbar .brand { font-size: 18px; }
+  .topbar .nav a { margin-left: 0; margin-right: 12px; font-size: 14px; }
+
+  h2 { font-size: 18px; }
+
+  /* Сетка заказов — меньше колонок */
+  .order-grid {
+    grid-template-columns: repeat(2, 1fr); /* по 2 ячейки в ряд */
+    grid-auto-rows: 140px;
+    gap: 6px;
+    height: auto; /* убираем фиксированную высоту */
+  }
+
+  .order-cell {
+    font-size: 14px;
+    padding: 6px;
+  }
+  .order-label { font-size: 16px; }
+  .order-name { font-size: 14px; }
+
+  .cell-actions button {
+    font-size: 18px;
+    padding: 10px;
+    min-width: 44px;
+    min-height: 40px;
+  }
+}
+
+/* 🔎 Очень узкие телефоны */
+@media (max-width: 420px) {
+  .order-grid {
+    grid-template-columns: 1fr; /* по одной ячейке в ряд */
+    grid-auto-rows: 150px;
+  }
+  .order-cell {
+    font-size: 15px;
+  }
+  .order-label { font-size: 18px; }
+  .order-name { font-size: 15px; }
+  .cell-actions button {
+    font-size: 20px;
+    padding: 12px;
+  }
+}
+  </style>
+
+  <script>
+    async function markReady(orderId) {
+      const resp = await fetch(`/orders/${orderId}/ready/`);
+      const data = await resp.json();
+      if (data.ok) {
+        const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
+        if (cell) setCellEmpty(cell);
+      } else alert('Ошибка при смене статуса');
+    }
+
+    async function cancelOrder(orderId) {
+      const resp = await fetch(`/orders/${orderId}/cancel/`);
+      const data = await resp.json();
+      if (data.ok) {
+        alert('Заказ отменён');
+        const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
+        if (cell) setCellEmpty(cell);
+      } else alert('Ошибка при отмене заказа');
+    }
+
+    function reprintReceipt(orderId) {
+      fetch(`/orders/${orderId}/receipt/reprint/`)
+        .then(r => r.json())
+        .then(data => { if (data.ok) alert("Чек повторно напечатан"); });
+    }
+
+    function callOrder(orderId) {
+      fetch(`/orders/${orderId}/call/`)
+        .then(r => r.json())
+        .then(data => { if (data.ok) console.log("Сообщение воспроизведено для заказа " + data.order_id); });
+    }
+
+    async function toggleProblem(_, orderId) {
+      const resp = await fetch(`/orders/${orderId}/toggle-paid/`);
+      const data = await resp.json();
+      if (!data.ok) {
+        alert('Ошибка при изменении статуса оплаты');
+        return;
+      }
+      const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
+      if (cell) {
+        cell.classList.remove('active', 'problem', 'empty', 'delivery');
+        cell.classList.add(data.is_paid ? 'active' : 'problem');
+      }
+    }
+
+    function setCellEmpty(cell) {
+      cell.dataset.orderId = '';
+      cell.className = 'order-cell empty';
+      cell.querySelector('.order-label').textContent = 'Пустой';
+      cell.querySelector('.order-name').textContent = '';
+      cell.querySelector('.cell-actions').innerHTML = '';
+      cell.onclick = () => { window.location.href = "/menu/"; };
+      cell.style.cursor = 'pointer';
+    }
+
+    function setCellOrder(cell, order) {
+      cell.dataset.orderId = order.id;
+
+      let statusClass;
+      if (order.order_type === 'delivery') {
+        statusClass = 'delivery';   // оранжевый
+      } else {
+        statusClass = order.is_paid ? 'active' : 'problem';
+      }
+      cell.className = 'order-cell ' + statusClass;
+
+      cell.querySelector('.order-label').textContent = 'Заказ №' + (order.receipt_number ?? '—');
+      cell.querySelector('.order-name').textContent = order.note || '';
+      const actions = cell.querySelector('.cell-actions');
+      cell.onclick = () => window.location.href = `/orders/${order.id}/edit/`;
+      cell.style.cursor = 'pointer';
+
+      actions.innerHTML = '';
+      const btn = document.createElement('button');
+      btn.textContent = '❓';
+      btn.onclick = (e) => { e.stopPropagation(); toggleProblem(null, order.id); };
+      actions.appendChild(btn);
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Bilal fried chiken</div>
+    <div class="nav">
+      <a href="/menu/">Меню</a>
+      <a href="{% url 'orders_list' %}">Заказы</a>
+    </div>
+  </header>
+
+  <div class="container">
+    <h2>Заказы — Готовятся</h2>
+
+    <div id="orderGrid" class="order-grid">
+      {% for i in "1234567890123456789012345678901234567890" %}
+        <div class="order-cell empty" data-slot-index="{{ forloop.counter }}">
+          <div class="order-label">Пустой</div>
+          <div class="order-name"></div>
+          <div class="cell-actions"></div>
+        </div>
+      {% endfor %}
+    </div>
+
+    <script>
+      const ordersData = [
+        {% for order in orders %}
+        {
+          id: {{ order.id }},
+          receipt_number: "{{ order.receipt_number|default_if_none:'' }}",
+          total: "{{ order.total|default_if_none:'' }}",
+          is_paid: {{ order.is_paid|yesno:"true,false" }},
+          order_type: "{{ order.order_type|default_if_none:'' }}",
+          note: "{{ order.note|default_if_none:''|escapejs }}"
+        }{% if not forloop.last %},{% endif %}
+        {% endfor %}
+      ];
+      // Числа шли строками (см. комментарий выше) — приводим обратно к числу/null здесь
+      ordersData.forEach(o => {
+        o.receipt_number = o.receipt_number ? parseInt(String(o.receipt_number).replace(/[^\d]/g, ''), 10) : null;
+        o.total = o.total ? parseFloat(String(o.total).replace(/[^\d.]/g, '')) : null;
+      });
+      (function fillGrid() {
+        const cells = Array.from(document.querySelectorAll('.order-cell'));
+        const count = Math.min(cells.length, ordersData.length);
+        for (let i = 0; i < count; i++) {
+          setCellOrder(cells[i], ordersData[i]);
+        }
+        for (let i = count; i < cells.length; i++) {
+          setCellEmpty(cells[i]);
+        }
+      })();
+    </script>
+  </div>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+

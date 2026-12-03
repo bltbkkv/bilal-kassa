@@ -1,0 +1,1004 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Касса — Меню</title>
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+  <script defer src="{% static 'js/cart.js' %}"></script>
+<style>
+/* Базовые настройки */
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  font-family: 'Segoe UI', sans-serif;
+  background: #1e1e1e;
+  color: #f0f0f0;
+  overflow: hidden;
+}
+
+/* Макет */
+.layout {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100vh;
+  height: 100dvh; /* учитывает динамические панели браузера там, где это поддерживается */
+}
+.topbar {
+  flex-shrink: 0;
+  height: 60px;
+  background: #222;
+  color: #fff;
+  padding: 10px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.content {
+  flex: 1;
+  min-height: 0; /* критично для flex-контейнеров со скроллом внутри */
+  display: flex;
+}
+
+/* Левая колонка */
+.left {
+  flex: 1;
+  min-width: 0; /* не даёт длинным названиям блюд распирать колонку */
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden; /* скролл будет внутри product-scroll */
+}
+.placeholder {
+  border: 2px dashed #007bff;
+  margin: 4px 0;
+  height: 110px; /* подгоняй под размер карточки */
+}
+
+
+/* Категории */
+.categories {
+  flex-shrink: 0;
+  /* убираем height: 120px */
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: minmax(48px, auto);
+  gap: 8px;
+  padding: 6px;
+  margin-bottom: 8px;
+  background: #222;
+  border-bottom: 2px solid #444;
+}
+.cat-btn {
+  min-height: 48px;
+  padding: 10px 12px;
+  font-size: 14px;
+  background: #444;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* Контейнер для блюд — просто занимает всё, что осталось после категорий,
+   какой бы ни была реальная высота topbar/categories на данном экране */
+.product-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+
+/* Сетка блюд */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  grid-auto-rows: 110px;
+  gap: 6px;
+  padding-right: 6px;
+}
+
+.item {
+  background: #2c2c2c;
+  border-radius: 6px;
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  overflow: hidden;
+}
+
+.item img {
+  width: 100%;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+
+.item-name {
+  font-size: 12px;
+  line-height: 1.2;
+  color: #eee;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+  overflow-y: auto;
+  max-height: 60px;
+  padding: 2px;
+  scrollbar-width: thin;
+}
+.item-name::-webkit-scrollbar { width: 4px; }
+.item-name::-webkit-scrollbar-thumb {
+  background: #666;
+  border-radius: 4px;
+}
+
+.item-price {
+  font-size: 13px;
+  font-weight: bold;
+  color: #ffc107;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Правая колонка: корзина */
+.cart-panel {
+  width: clamp(240px, 28vw, 340px);
+  flex-shrink: 0;
+  background: #2a2a2a;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+.cart-inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px;
+  min-height: 0;
+}
+.cart-panel h2 {
+  font-size: 18px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+#cart-items {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #1f1f1f;
+  margin-bottom: 8px;
+}
+#cart-items li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px;
+  font-size: 14px;
+}
+.cart-total {
+  font-size: 16px;
+  margin: 6px 0;
+  flex-shrink: 0;
+}
+.cash-box input {
+  font-size: 16px;
+  padding: 8px;
+  border-radius: 4px;
+  width: 100%;
+  flex-shrink: 0;
+}
+.cart-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+.cart-actions button {
+  flex: 1;
+  padding: 10px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: none;
+  cursor: pointer;
+}
+#btn-checkout { background: #28a745; color: white; }
+#btn-clear { background: #ff4d4d; color: white; }
+
+/* Доп опции */
+.options-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 6px;
+  max-height: 500px;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+.option-btn {
+  padding: 10px;
+  font-size: 14px;
+  background: #444;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  text-align: center;
+  white-space: normal;
+  word-break: break-word;
+}
+
+/* Модалка */
+.modal {
+  position: fixed;
+  top: 0; left: 0;
+  width: 100%; height: 100%;
+  background: rgba(0,0,0,0.7);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 9999;
+}
+.modal-content {
+  background: #2c2c2c;
+  border-radius: 12px;
+  padding: 20px;
+  width: 340px;
+  max-width: 90%;
+  text-align: center;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+}
+.modal-content h2 {
+  margin-bottom: 16px;
+  font-size: 22px;
+  color: #fff;
+}
+.modal-content input {
+  width: 100%;
+  padding: 14px;
+  font-size: 22px;
+  border-radius: 8px;
+  border: 1px solid #555;
+  margin-bottom: 14px;
+  text-align: center;
+  background: #1f1f1f;
+  color: #fff;
+}
+
+/* Клавиатура */
+.keyboard {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+.keyboard button {
+  padding: 20px;
+  font-size: 24px;
+  border-radius: 10px;
+  border: none;
+  background: #444;
+  color: #fff;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.keyboard button:hover {
+  background: #666;
+}
+.keyboard button.ok {
+  grid-column: span 3;
+  background: #28a745;
+  color: #fff;
+  font-weight: bold;
+  font-size: 24px;
+  padding: 20px;
+}
+.keyboard button.ok:hover {
+  background: #218838;
+}
+
+
+/* 📱 Горизонтальный телефон */
+@media (max-width: 900px) and (orientation: landscape) {
+  body {
+    font-size: 15px;
+    width: 100%;          /* убираем фиксированную ширину */
+    min-height: 100vh;    /* растягиваем по экрану */
+    height: auto;         /* не фиксируем высоту */
+    overflow-x: hidden;   /* убираем горизонтальный скролл */
+    overflow-y: auto;     /* разрешаем вертикальный скролл только на телефоне */
+    background: #1e1e1e;
+    color: #f0f0f0;
+  }
+
+  .layout {
+    width: 100%;
+    min-height: 100vh;
+    height: auto;
+  }
+
+  .content {
+    flex-direction: row;  /* две колонки */
+    width: 100%;
+    height: auto;         /* убираем фиксированную высоту */
+  }
+
+  /* Левая часть — категории и блюда */
+  .left {
+    width: 65%;
+    padding: 8px;
+    height: auto;         /* убираем фиксированную высоту */
+    overflow-y: auto;     /* скролл внутри левой части */
+  }
+
+  /* Корзина справа */
+  .cart-panel {
+    width: 35%;
+    padding: 8px;
+    border-left: 2px solid #333;
+    background: #252525;
+    font-size: 14px;
+    border-radius: 12px 0 0 12px;
+    height: auto;         /* убираем фиксированную высоту */
+    overflow-y: auto;     /* скролл внутри корзины */
+  }
+
+  /* Категории */
+  .categories {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .cat-btn {
+    font-size: 15px;
+    padding: 10px;
+    min-height: 44px;
+    border-radius: 8px;
+    background: #444;
+    color: #fff;
+    font-weight: bold;
+    border: none;
+    cursor: pointer;
+    transition: 0.2s;
+  }
+  .cat-btn:hover { background: #666; }
+
+  /* Блюда — квадратные карточки */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+    grid-auto-rows: 130px;
+    gap: 8px;
+    width: 100%;
+    overflow-y: auto;     /* скролл внутри списка блюд */
+  }
+  .item {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    background: #2c2c2c;
+    border-radius: 8px;
+    padding: 6px;
+    text-align: center;
+    transition: 0.2s;
+  }
+  .item:hover { background: #3a3a3a; }
+  .item img { display: none; }
+  .item-name {
+    font-size: 13px;
+    margin-bottom: 4px;
+    font-weight: 500;
+  }
+  .item-price {
+    font-size: 14px;
+    font-weight: bold;
+    color: #ffc107;
+  }
+
+  /* Кнопки действий в корзине */
+  .cart-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .cart-actions button {
+    font-size: 15px;
+    padding: 12px;
+    border-radius: 8px;
+    font-weight: bold;
+    border: none;
+    cursor: pointer;
+  }
+  #btn-checkout { background: #28a745; color: #fff; }
+  #btn-clear { background: #ff4d4d; color: #fff; }
+}
+
+
+
+</style>
+
+
+
+
+
+</head>
+
+<body>
+
+
+<div class="layout">
+  <header class="topbar">
+    <div class="brand">Bilal fried chiken</div>
+    <div style="padding:8px; text-align:right;">
+  <button onclick="toggleKeyboard()"
+          style="padding:10px 16px; font-size:16px; border-radius:8px; background:#007bff; color:#fff; border:none; cursor:pointer;">
+    🔍 Поиск
+  </button>
+</div>
+    <div class="employee" id="employeeName">
+      Кассир: {{ employee.name|default:"Не выбрано" }}
+      {% if employee and employee.role == "админ" %}
+        <a href="{% url 'report_by_date' %}" style="margin-left: 20px; font-weight: bold; color: white;">Отчёт</a>
+      {% endif %}
+      <a href="{% url 'orders_list' %}" style="margin-left: 20px; font-weight: bold; color: white;">Заказы</a>
+      <a href="{% url 'logout' %}" style="margin-left: 20px; font-weight: bold; color: #ff4d4d;">Выход</a>
+      {% if employee and employee.role == "админ" %}
+        <a href="/admin/" style="margin-left: 20px; font-weight: bold; color: #ffc107;">Админка</a>
+      {% endif %}
+    </div>
+  </header>
+
+  <main class="content">
+    <section class="left">
+      <div class="categories" id="categories-container">
+        {% for cat in categories %}
+          <button class="cat-btn" data-cat="{{ cat }}">{{ cat|title }}</button>
+        {% empty %}
+          <p>Категории не найдены</p>
+        {% endfor %}
+      </div>
+
+      <div class="product-scroll">
+        <div class="grid" id="product-grid">
+          {% for p in products %}
+          <div class="item"
+     data-category="{{ p.category }}"
+     data-id="{{ p.id }}"
+     data-name="{{ p.name }}"
+     data-price="{{ p.price|stringformat:'0.2f' }}">
+  <img src="{% if p.image %}{{ p.image.url }}{% else %}{% static 'images/placeholder.jpg' %}{% endif %}" alt="{{ p.name }}">
+  <div class="item-name">{{ p.name }}</div>
+  <div class="item-price">{{ p.price }} сом</div>
+</div>
+
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <aside class="cart-panel">
+      <div class="cart-inner">
+        <h2>Корзина</h2>
+        <ul id="cart-items"></ul>
+
+        <div id="cart-discount" style="display:none; color:#2e7d32; font-weight:600; margin-top:6px;">
+          Скидка: −<span id="cart-discount-amount">0</span> сом <small id="cart-discount-note" style="font-weight:400"></small>
+        </div>
+        <div class="cart-total">Итого: <span id="cart-total">0</span> сом</div>
+
+        <details style="margin:8px 0;">
+          <summary style="cursor:pointer;">Скидка вручную (админ)</summary>
+          <div style="display:flex; gap:6px; margin-top:6px;">
+            <input id="manual-percent" type="number" inputmode="numeric" min="0" max="100" placeholder="% скидки" style="width:50%;" oninput="scheduleDiscountRefresh()">
+            <input id="manual-pin" type="password" inputmode="numeric" placeholder="PIN админа" style="width:50%;" oninput="scheduleDiscountRefresh()">
+          </div>
+        </details>
+
+        <div class="cash-box">
+          <label for="cashGiven">Получено от клиента:</label>
+<input id="cashGiven" type="text" readonly placeholder="Введите сумму" onclick="openKeyboard('amount')" />
+<div class="change">Сдача: <span id="changeAmount">0</span> сом</div>
+        </div>
+
+        <textarea id="order-note" placeholder="Комментарий к заказу" rows="2"></textarea>
+
+        <div class="cart-actions">
+          <button id="btn-checkout">Оформить заказ</button>
+          <button id="btn-clear">Очистить</button>
+        </div>
+      </div>
+    </aside>
+  </main>
+</div>
+<div id="notify" class="notify"></div>
+
+<script>
+  window.EMPLOYEE_ID = {% if employee and employee.id %}{{ employee.id }}{% else %}null{% endif %};
+</script>
+
+<script>
+let currentTarget = null;
+
+function openKeyboard(target) {
+  currentTarget = target;
+  const modal = document.getElementById("keyboard-modal");
+  const display = document.getElementById("keyboard-display");
+  if (!modal || !display) return;
+
+  modal.style.display = "flex";
+  display.value = "";
+  display.setAttribute("type", target === "pin" ? "password" : "text");
+}
+
+function pressKey(val) {
+  const display = document.getElementById("keyboard-display");
+  if (display) display.value += val;
+}
+
+function clearInput() {
+  const display = document.getElementById("keyboard-display");
+  if (display) display.value = "";
+}
+
+function backspace() {
+  const display = document.getElementById("keyboard-display");
+  if (display) display.value = display.value.slice(0, -1);
+}
+
+function submitKeyboard() {
+  const val = document.getElementById("keyboard-display").value;
+
+  if (currentTarget === "pin") {
+    const pinInput = document.getElementById("pin-input");
+    if (pinInput) pinInput.value = val;
+
+    if (!val) return notify("Введите PIN", "error");
+
+if (val === "9999") {
+  fetch("/exit_kiosk")
+    .then(r => { if (!r.ok) throw new Error("denied"); notify("Киоск закрыт", "success"); })
+    .catch(() => notify("Ошибка закрытия", "error"));
+  return;
+}
+
+
+    // PIN для завершения через сервер
+    if (val === "0909") {
+      fetch("/shutdown/", { method: "POST" })
+        .then(r => { if (!r.ok) throw new Error("denied"); notify("Система закрывается...", "success"); })
+        .catch(err => {
+          console.error("Ошибка при завершении:", err);
+          notify("Ошибка завершения", "error");
+        });
+      return;
+    }
+
+    // PIN для входа кассира
+    fetch(`/employee/get-id/?pin=${encodeURIComponent(val)}`)
+      .then(res => res.json())
+      .then(data => {
+        if (data.id) {
+          window.location.href = `/menu/?emp=${data.id}`;
+        } else {
+          notify("Неверный PIN", "error");
+        }
+      })
+      .catch(err => {
+        console.error("Ошибка при проверке PIN:", err);
+        notify("Ошибка подключения", "error");
+      });
+  } else if (currentTarget === "amount") {
+    const cashInput = document.getElementById("cashGiven");
+    if (cashInput) {
+      cashInput.value = val;
+      updateChange();
+    }
+  }
+
+  document.getElementById("keyboard-modal").style.display = "none";
+}
+
+
+function notify(msg, type = "success") {
+  const box = document.getElementById('notify');
+  if (!box) return;
+  box.textContent = msg;
+  box.className = "notify " + (type === "error" ? "error show" : "show");
+  setTimeout(() => { box.className = "notify"; }, 2000);
+}
+
+window.addEventListener('load', () => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const modal = document.getElementById('pinModal');
+  if (!urlParams.has('emp') && modal) {
+    modal.style.display = 'flex';
+  }
+});
+
+(function () {
+  const MIN_CARD_WIDTH = 95; // минимальная ширина карточки
+  const GAP = 6;             // отступы между карточками
+
+  function fitGrid() {
+    const left = document.querySelector('.left');
+    const cats = document.querySelector('.categories');
+    const grid = document.querySelector('.grid');
+    if (!left || !cats || !grid) return;
+
+    const items = grid.querySelectorAll('.item').length;
+    if (items === 0) return;
+
+    // Высота доступного места под блюда
+    const availableH = left.clientHeight - cats.offsetHeight - 8;
+
+    // Сколько колонок помещается
+    const cols = Math.max(1, Math.floor((grid.clientWidth + GAP) / (MIN_CARD_WIDTH + GAP)));
+
+    // Сколько строк нужно
+    const rows = Math.ceil(items / cols);
+
+    // Высота карточки = всё доступное место / количество строк
+    const cardH = Math.floor((availableH - GAP * (rows - 1)) / rows);
+
+    // Ограничиваем диапазон для читаемости
+    const clampedH = Math.max(120, Math.min(cardH, 190));
+
+    grid.style.setProperty('--card-h', clampedH + 'px');
+  }
+
+  window.addEventListener('resize', fitGrid);
+  window.addEventListener('load', fitGrid);
+  document.addEventListener('DOMContentLoaded', fitGrid);
+})();
+
+</script>
+
+{% if not employee %}
+<div id="pinModal" class="modal" aria-hidden="false">
+  <div class="modal-content">
+    <h2>Введите PIN кассира</h2>
+    <input id="pin-input" type="password" readonly placeholder="Введите PIN" onclick="openKeyboard('pin')" />
+    <p id="pinError" style="color:red; display:none; margin-top:8px;">Неверный PIN</p>
+  </div>
+</div>
+{% endif %}
+
+<div id="keyboard-modal" class="modal" style="display:none;">
+  <div class="modal-content">
+    <input id="keyboard-display" type="text" readonly />
+    <div class="keyboard">
+      <button onclick="pressKey('1')">1</button>
+      <button onclick="pressKey('2')">2</button>
+      <button onclick="pressKey('3')">3</button>
+      <button onclick="pressKey('4')">4</button>
+      <button onclick="pressKey('5')">5</button>
+      <button onclick="pressKey('6')">6</button>
+      <button onclick="pressKey('7')">7</button>
+      <button onclick="pressKey('8')">8</button>
+      <button onclick="pressKey('9')">9</button>
+      <button onclick="pressKey('0')">0</button>
+      <button onclick="clearInput()">C</button>
+      <button onclick="backspace()">←</button>
+      <button class="ok" onclick="submitKeyboard()">OK</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Панель клавиатуры -->
+<div id="keyboard-panel" class="keyboard-panel" onmousedown="startDrag(event)">
+  <div style="text-align:center; margin-bottom:6px;">
+    <button onclick="toggleLayout()" style="padding:6px 12px; font-size:14px; border-radius:6px; background:#ffc107; border:none; cursor:pointer;">
+      Переключить: <span id="layout-label">RU</span>
+    </button>
+    <button onclick="closeKeyboard()" style="padding:6px 12px; font-size:14px; border-radius:6px; background:#dc3545; border:none; cursor:pointer;">
+      Скрыть
+    </button>
+  </div>
+  <input id="search-input" type="text" readonly placeholder="Введите название..." />
+  <div class="keyboard-row" id="row1"></div>
+  <div class="keyboard-row" id="row2"></div>
+  <div class="keyboard-row" id="row3"></div>
+  <div class="keyboard-row" id="row4"></div>
+  <div class="keyboard-row" id="row5"></div>
+</div>
+
+<style>
+.keyboard-panel {
+  position: fixed;
+  bottom: 0; left: 0;
+  width: min(600px, 92vw);
+  max-width: 92vw;
+  background: #2c2c2c;
+  padding: 10px;
+  border: 2px solid #444;
+  border-radius: 12px;
+  display: none;
+  flex-direction: column;
+  z-index: 9999;
+  cursor: move;
+}
+#search-input {
+  width: 100%;
+  padding: 10px;
+  font-size: 18px;
+  border-radius: 6px;
+  border: 1px solid #555;
+  margin-bottom: 10px;
+  text-align: center;
+  background: #1f1f1f;
+  color: #fff;
+}
+.keyboard-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.keyboard-row button {
+  margin: 2px;
+  padding: 10px 12px;
+  font-size: 16px;
+  border-radius: 6px;
+  border: none;
+  background: #444;
+  color: #fff;
+  cursor: pointer;
+}
+.keyboard-row button:hover { background: #666; }
+
+/* Space растягивается */
+#row5 button:first-child {
+  flex: 1;
+}
+</style>
+
+<script>
+const input = document.getElementById("search-input");
+const panel = document.getElementById("keyboard-panel");
+let currentLayout = "RU";
+
+function toggleLayout() {
+  currentLayout = currentLayout === "RU" ? "EN" : "RU";
+  document.getElementById("layout-label").textContent = currentLayout;
+  renderKeyboard();
+}
+
+function renderKeyboard() {
+  const layouts = {
+    RU: [
+      "1234567890-=",
+      "ЙЦУКЕНГШЩЗХЪ\\",
+      "ФЫВАПРОЛДЖЭ",
+      "ЯЧСМИТЬБЮ.,"
+    ],
+    EN: [
+      "1234567890-=",
+      "QWERTYUIOP[]\\",
+      "ASDFGHJKL;'",
+      "ZXCVBNM,./"
+    ]
+  };
+
+  const rows = ["row1","row2","row3","row4"];
+  rows.forEach((id, i) => {
+    const container = document.getElementById(id);
+    container.innerHTML = "";
+    layouts[currentLayout][i].split("").forEach(k => {
+      const btn = document.createElement("button");
+      btn.textContent = k;
+      btn.addEventListener("click", () => handleKey(k));
+      container.appendChild(btn);
+    });
+
+    // Backspace в первом ряду справа
+    if (i === 0) {
+      const backBtn = document.createElement("button");
+      backBtn.textContent = "Backspace";
+      backBtn.addEventListener("click", () => handleKey("Backspace"));
+      container.appendChild(backBtn);
+    }
+  });
+
+  // нижний ряд для Space и служебных
+  const controlRow = document.getElementById("row5");
+  controlRow.innerHTML = "";
+
+  const spaceBtn = document.createElement("button");
+  spaceBtn.textContent = "Space";
+  spaceBtn.addEventListener("click", () => handleKey("Space"));
+  controlRow.appendChild(spaceBtn);
+
+  ["Очистить","Enter"].forEach(k => {
+    const btn = document.createElement("button");
+    btn.textContent = k;
+    btn.addEventListener("click", () => handleKey(k));
+    controlRow.appendChild(btn);
+  });
+}
+
+function handleKey(k) {
+  if (k === "Очистить") {
+    input.value = "";
+    filterItems("");
+  } else if (k === "Enter") {
+    filterItems(input.value);
+  } else if (k === "Backspace") {
+    input.value = input.value.slice(0, -1);
+    filterItems(input.value);
+  } else if (k === "Space") {
+    input.value += " ";
+    filterItems(input.value);
+  } else {
+    input.value += k;
+    filterItems(input.value);
+  }
+}
+
+function filterItems(query) {
+  const items = document.querySelectorAll(".item");
+  query = query.toLowerCase();
+  items.forEach(item => {
+    const name = item.querySelector(".item-name").textContent.toLowerCase();
+    item.style.display = name.includes(query) ? "flex" : "none";
+  });
+}
+
+function toggleKeyboard() {
+  panel.style.display = panel.style.display === "flex" ? "none" : "flex";
+  if (panel.style.display === "flex") {
+    input.value = "";
+    filterItems("");
+    renderKeyboard();
+  }
+}
+function closeKeyboard() {
+  panel.style.display = "none";
+  input.value = "";
+  filterItems("");
+}
+
+// Перетаскивание
+let offsetX, offsetY, isDragging = false;
+function startDrag(e) {
+  offsetX = e.clientX - panel.offsetLeft;
+  offsetY = e.clientY - panel.offsetTop;
+  isDragging = true;
+  document.addEventListener("mousemove", drag);
+  document.addEventListener("mouseup", stopDrag);
+}
+function drag(e) {
+  if (!isDragging) return;
+  panel.style.left = (e.clientX - offsetX) + "px";
+  panel.style.top = (e.clientY - offsetY) + "px";
+  panel.style.bottom = "auto";
+}
+function stopDrag() {
+  isDragging = false;
+  document.removeEventListener("mousemove", drag);
+  document.removeEventListener("mouseup", stopDrag);
+}
+</script>
+
+
+
+<!-- SortableJS — в отличие от нативного HTML5 drag-and-drop, надёжно работает
+     и мышью, и пальцем на тач-экранах (моноблок). forceFallback:true отключает
+     использование браузерного HTML5 DnD API (который на touch-устройствах
+     поддерживается плохо/непредсказуемо) и заставляет библиотеку рисовать
+     перетаскивание самостоятельно через pointer/touch-события. -->
+<!-- Sortable грузится динамически (см. ниже), чтобы отсутствие интернета не блокировало страницу -->
+
+<script>
+// Загружаем SortableJS НЕ блокирующим способом: сначала локальный файл
+// static/js/Sortable.min.js, если его нет — CDN. Если нет ни того, ни другого
+// (например, в филиале нет интернета) — меню продолжает работать, просто без
+// перетаскивания блюд/категорий.
+function loadSortable(urls, done) {
+  if (typeof Sortable !== 'undefined') { done(); return; }
+  if (!urls.length) { console.warn('SortableJS не загружен — перетаскивание отключено'); return; }
+  const el = document.createElement('script');
+  el.src = urls[0];
+  el.onload = done;
+  el.onerror = () => loadSortable(urls.slice(1), done);
+  document.head.appendChild(el);
+}
+function initSortable() {
+  const grid = document.getElementById('product-grid');
+  if (grid) {
+    Sortable.create(grid, {
+      animation: 150,
+      forceFallback: true,
+      fallbackTolerance: 3,       // небольшой порог, чтобы обычный тап не воспринимался как драг
+      delay: 150,                 // небольшая задержка перед стартом драга на touch — отличает "перетащить" от "проскроллить"
+      delayOnTouchOnly: true,
+      touchStartThreshold: 5,
+      // Не даём переносить блюдо в другую категорию — та же защита,
+      // что была в исходной логике на нативном DnD
+      onMove: function (evt) {
+        return evt.dragged.dataset.category === evt.related.dataset.category;
+      },
+      onEnd: function (evt) {
+        const category = evt.item.dataset.category;
+        const newOrder = Array.from(grid.children)
+          .filter(el => el.dataset && el.dataset.category === category)
+          .map(el => el.dataset.id);
+
+        fetch("{% url 'update_dish_order' %}", {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+          body: JSON.stringify({ category: category, order: newOrder })
+        }).catch(() => {
+          const box = document.getElementById('notify');
+          if (box) {
+            box.textContent = 'Не удалось сохранить порядок блюд';
+            box.className = 'notify error show';
+            setTimeout(() => { box.className = 'notify'; }, 2000);
+          }
+        });
+      }
+    });
+  }
+
+  const catContainer = document.getElementById('categories-container');
+  if (catContainer) {
+    Sortable.create(catContainer, {
+      animation: 150,
+      forceFallback: true,
+      fallbackTolerance: 3,
+      delay: 150,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 5,
+      filter: 'p', // текст "Категории не найдены" (если категорий нет) не должен быть draggable
+      onEnd: function () {
+        const newOrder = Array.from(catContainer.querySelectorAll('.cat-btn')).map(el => el.dataset.cat);
+
+        fetch("{% url 'update_category_order' %}", {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-CSRFToken': '{{ csrf_token }}' },
+          body: JSON.stringify({ order: newOrder })
+        }).catch(() => {
+          const box = document.getElementById('notify');
+          if (box) {
+            box.textContent = 'Не удалось сохранить порядок категорий';
+            box.className = 'notify error show';
+            setTimeout(() => { box.className = 'notify'; }, 2000);
+          }
+        });
+      }
+    });
+  }
+}
+document.addEventListener('DOMContentLoaded', () => {
+  loadSortable([
+    "{% static 'js/Sortable.min.js' %}",
+    'https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js'
+  ], initSortable);
+});
+</script>
+<style>
+.cat-btn { cursor: grab; }
+.sortable-ghost { opacity: 0.4; }
+.sortable-chosen { outline: 2px solid #ffc107; }
+</style>
+
+
+
+
+
+</body>
+
+</html>
