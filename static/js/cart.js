@@ -57,6 +57,7 @@ function removeItem(id) {
 }
 function clearCart() {
   cart = [];
+  _orderToken = null;   // следующий заказ получит новый токен
   renderCart();
 }
 
@@ -87,6 +88,15 @@ const csrftoken = getCookie('csrftoken');
 
 // 🧾 Оформление заказа
 let _checkoutBusy = false;
+// Токен на одну попытку оформления. Один и тот же токен у повторных отправок
+// (двойной тап, ретрай при потере ответа) — сервер по нему не создаёт дубль.
+// Сбрасывается только после успешного оформления (см. clearCart).
+let _orderToken = null;
+function _newOrderToken() {
+  return (window.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : (Date.now() + '-' + Math.random().toString(16).slice(2));
+}
 async function checkout() {
   // защита от двойного нажатия: пока идёт печать, второй заказ не создаётся
   if (_checkoutBusy) return;
@@ -106,11 +116,13 @@ async function _checkoutInner() {
     if (i.name.toLowerCase().includes("доставка")) orderType = "delivery";
   });
 
+  if (!_orderToken) _orderToken = _newOrderToken();
   const payload = {
     employee_id: window.EMPLOYEE_ID,
     items: cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
     note,
     order_type: orderType,
+    client_token: _orderToken,
   };
 
   const res = await fetch('/orders/submit/', {

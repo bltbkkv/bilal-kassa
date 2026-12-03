@@ -139,6 +139,17 @@ def submit_order(request):
     if not items:
         return HttpResponseBadRequest('No items')
 
+    # Защита от двойного оформления: если заказ с этим токеном уже создан
+    # (двойной тап / повторная отправка при потере ответа) — возвращаем его же,
+    # НЕ создаём второй и НЕ печатаем повторно.
+    token = (data.get('client_token') or '').strip() or None
+    if token:
+        dup = Order.objects.filter(client_token=token).first()
+        if dup:
+            return JsonResponse({'ok': True, 'receipt_number': dup.receipt_number,
+                                 'status': dup.status, 'total': str(dup.total),
+                                 'duplicate': True})
+
     # Проверяем и приводим цену/количество каждой позиции ДО расчёта суммы.
     # Раньше некорректная (пустая/нечисловая) цена — например, у блюда без
     # выставленной цены в админке — роняла сервер необработанным 500 прямо
@@ -181,8 +192,20 @@ def submit_order(request):
         status='pending',
         order_type=data.get('order_type', 'here'),
         payment_method=('card' if data.get('payment_method') == 'card' else 'cash'),
+        client_token=token,
     )
-    order.save()
+    from django.db import IntegrityError
+    try:
+        order.save()
+    except IntegrityError:
+        # Второй запрос с тем же токеном успел проскочить проверку выше и
+        # упёрся в уникальность — вернём уже созданный заказ, без второй печати.
+        dup = Order.objects.filter(client_token=token).first()
+        if dup:
+            return JsonResponse({'ok': True, 'receipt_number': dup.receipt_number,
+                                 'status': dup.status, 'total': str(dup.total),
+                                 'duplicate': True})
+        raise
 
     for p in parsed_items:
         OrderItem.objects.create(

@@ -192,6 +192,13 @@ class Order(models.Model):
         'Employee', null=True, blank=True, on_delete=models.SET_NULL,
         related_name='returned_orders', verbose_name="Возврат оформил"
     )
+    # Защита от двойного оформления: касса присылает уникальный токен на каждый
+    # чек. Повторный запрос с тем же токеном (двойной тап, ретрай при потере
+    # ответа) не создаёт второй заказ и не печатает повторно. NULL — без токена.
+    client_token = models.CharField(
+        max_length=64, null=True, blank=True, unique=True, default=None,
+        verbose_name="Токен кассы (защита от дублей)"
+    )
 
     class Meta:
         db_table = "orders"
