@@ -187,8 +187,7 @@
       cell.querySelector('.order-label').textContent = 'Заказ №' + (order.receipt_number ?? '—');
       cell.querySelector('.order-name').textContent = order.note || '';
       const actions = cell.querySelector('.cell-actions');
-      cell.onclick = () => window.location.href = `/orders/${order.id}/edit/`;
-      cell.style.cursor = 'pointer';
+      // Заказ после создания не редактируется — клик по карточке больше ничего не открывает.
 
       actions.innerHTML = '';
       const btn = document.createElement('button');

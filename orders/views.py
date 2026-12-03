@@ -74,8 +74,6 @@ def _pin_ok(ip):
     _PIN_FAILS.pop(ip, None)
 
 
-
-
 def menu(request):
     emp_id = request.session.get('employee_id')
     employee = Employee.objects.filter(id=emp_id).first() if emp_id else None
@@ -402,11 +400,6 @@ def print_receipt_view(request, order_id):
         print(f"Ошибка печати на кухонном принтере: {e}")
 
     return JsonResponse({'ok': True, 'order_id': order.id, 'status': order.status})
-
-
-
-
-
 
 
 def get_employee_id(request):
@@ -1046,8 +1039,6 @@ def report_receipt(request):
     return redirect("report_by_date")
 
 
-
-
 def reports(request):
     start = get_bishkek_now().replace(hour=0, minute=0, second=0, microsecond=0)
     summary = Order.objects.filter(order_time__gte=start).aggregate(total=Sum('total'))
@@ -1060,24 +1051,6 @@ def reports(request):
         'top_products': top_products,
     })
 
-
-
-
-
-def employee_login(request):
-    pin = request.GET.get("pin")
-    try:
-        employee = Employee.objects.get(pin=pin)
-        if employee.user:
-            login(request, employee.user)  # вход в Django‑пользователя
-        request.session["employee_id"] = employee.id
-
-        if employee.role == "админ" and employee.user and employee.user.is_staff:
-            return redirect("/admin/")
-
-        return redirect(f"/menu/?emp={employee.id}")
-    except Employee.DoesNotExist:
-        return JsonResponse({"error": "Неверный PIN"}, status=400)
 
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
@@ -1135,26 +1108,10 @@ def toggle_paid(request, order_id):
         return JsonResponse({"ok": False, "error": "Заказ не найден"})
 
 
-def mark_ready(request, order_id):
-    try:
-        order = Order.objects.get(id=order_id)
-        # 🔹 при оплате переводим заказ в статус "ready"
-        order.status = 'ready'
-        order.save()
-
-        order.items.filter(is_draft=True).update(is_draft=False)
-        return JsonResponse({"ok": True})
-
-    except Order.DoesNotExist:
-        return JsonResponse({"ok": False, "error": "Заказ не найден"})
-
-
-
 # views.py
 def orders_ready_list(request):
     orders = Order.objects.filter(status='ready').prefetch_related('items').order_by('-order_time')
     return render(request, 'orders_ready.html', {'orders': orders})
-
 
 
 from django.shortcuts import render, get_object_or_404
@@ -1167,91 +1124,8 @@ from django.db.models import Q
 from django.views.decorators.http import require_GET
 from .models import Order, Product, Employee
 
-@require_GET
-def edit_order(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-    products = Product.objects.filter(is_active=True).order_by('category', 'name')
-    categories = sorted(set(products.values_list('category', flat=True)))
-
-    active_items = order.items.filter(cancelled=False, quantity__gt=0).select_related('product')
-    cancelled_items = order.items.filter(
-        Q(cancelled=True) | Q(quantity=0, is_draft=True)
-    ).select_related('product')
-
-    # baseline для отслеживания изменений
-    request.session['baseline'] = {
-        str(it.product.id): it.quantity
-        for it in active_items
-    }
-
-    # ---- ПОЛУЧАЕМ СОТРУДНИКА ----
-    employee = None
-    employee_id = request.session.get('employee_id')
-    if employee_id:
-        try:
-            employee = Employee.objects.get(id=employee_id)
-        except Employee.DoesNotExist:
-            pass
-
-    # ---- ВЫЧИСЛЯЕМ, ЯВЛЯЕТСЯ ЛИ ОН АДМИНОМ (на случай, если роль "admin" или "админ") ----
-    is_admin = False
-    if employee and employee.role:
-        is_admin = employee.role.lower() in ('админ', 'admin')
-
-    return render(request, 'edit_order.html', {
-        'order': order,
-        'items': active_items,
-        'products': products,
-        'cancelled_items': cancelled_items,
-        'categories': categories,
-        'employee': employee,      # ← передаём сотрудника
-        'is_admin': is_admin,     # ← передаём булевый флаг
-    })
-
 
 # ===== API: добавление позиции =====
-@csrf_exempt
-@require_POST
-def add_item_to_order(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    try:
-        data = json.loads(request.body.decode('utf-8'))
-    except Exception:
-        return JsonResponse({'ok': False, 'error': 'Invalid JSON'})
-
-    product_id = data.get('product_id')
-    qty = int(data.get('qty') or 1)
-    if qty <= 0:
-        return JsonResponse({'ok': False, 'error': 'Некорректное количество'})
-
-    product = get_object_or_404(Product, id=product_id)
-
-    existing = order.items.filter(product=product, cancelled=False).first()
-    if existing:
-        # ⚡ не трогаем original_quantity, оно фиксируется только при создании
-        existing.quantity += qty
-        existing.is_draft = True
-        existing.save(update_fields=["quantity", "is_draft"])
-    else:
-        OrderItem.objects.create(
-            order=order,
-            product=product,
-            quantity=qty,
-            price=product.price,
-            options=[],
-            cancelled=False,
-            is_new=True,          # новое блюдо
-            is_draft=True,
-            original_quantity=0,  # baseline = 0
-        )
-
-    order.is_paid = False
-    order.save(update_fields=["is_paid"])
-
-    items, total = _recalc_and_serialize(order)
-    return JsonResponse({'ok': True, 'items': items, 'total': total})
-
 
 
 # views.py
@@ -1261,324 +1135,6 @@ from django.views.decorators.http import require_POST
 from django.shortcuts import get_object_or_404
 from .models import Order, OrderItem
 
-@require_POST
-def discard_draft(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    try:
-        payload = json.loads(request.body or '{}')
-    except Exception:
-        payload = {}
-
-    diffs = payload.get('diffs', {})
-    changed = False
-
-    items_map = { str(it.id): it for it in OrderItem.objects.filter(order=order) }
-
-    for item_id, diff in diffs.items():
-        it = items_map.get(item_id)
-        if not it:
-            continue
-
-        if not (it.is_draft and it.is_new and not it.cancelled):
-            continue
-
-        base = int(diff.get('baseline_qty', it.quantity))
-        cur = int(diff.get('current_qty', it.quantity))
-
-        if base == cur:
-            continue
-
-        changed = True
-        if base <= 0:
-            it.delete()
-        else:
-            it.quantity = base
-            it.is_draft = False
-            it.is_new = False
-            it.save(update_fields=["quantity", "is_draft", "is_new"])
-
-    # ⚡ всегда сбрасываем все is_draft
-    order.items.filter(is_draft=True).update(is_draft=False)
-
-    items, total = _recalc_and_serialize(order)
-    return JsonResponse({
-        'ok': True,
-        'changed': changed,
-        'items': items,
-        'total': total,
-        'action': 'discard'
-    })
-
-
-
-
-
-
-
-@csrf_exempt
-@require_POST
-def reduce_item_quantity(request, item_id):
-    item = get_object_or_404(OrderItem, id=item_id)
-    new_qty = int(request.POST.get("quantity", item.quantity - 1))
-
-    emp_id = request.session.get("employee_id")
-    emp = Employee.objects.filter(id=emp_id).first()
-
-    if not item.is_draft:
-        item.original_quantity = item.quantity
-
-    item.quantity = max(new_qty, 0)
-    item.is_new = False
-    item.is_draft = False
-
-    if item.quantity == 0:
-        # сразу фиксируем отмену
-        item.cancelled = True
-        item.cancelled_by = emp
-        item.cancelled_at = get_true_now_utc()
-
-    item.save(update_fields=[
-        "quantity", "original_quantity",
-        "is_new", "is_draft",
-        "cancelled", "cancelled_by", "cancelled_at"
-    ])
-
-    order = item.order
-    order.is_paid = False
-    order.save(update_fields=["is_paid"])
-
-    items, total = _recalc_and_serialize(order)
-    return JsonResponse({'ok': True, 'items': items, 'total': total})
-
-
-
-
-
-
-@csrf_exempt
-@require_POST
-def remove_item_from_order(request, item_id):
-    item = get_object_or_404(OrderItem, id=item_id)
-    emp_id = request.session.get("employee_id")
-    emp = Employee.objects.filter(id=emp_id).first()
-
-
-    if not item.is_draft:
-        item.original_quantity = item.quantity
-
-    # фиксируем отмену
-    item.quantity = 0
-    item.is_new = False
-    item.is_draft = False
-    item.cancelled = True
-    item.cancelled_by = emp
-    item.cancelled_at = get_true_now_utc()
-    item.save(update_fields=[
-        "quantity", "is_new", "is_draft",
-        "original_quantity", "cancelled", "cancelled_by", "cancelled_at"
-    ])
-
-    order = item.order
-    order.is_paid = False
-    order.save(update_fields=["is_paid"])
-
-    items, total = _recalc_and_serialize(order)
-    return JsonResponse({'ok': True, 'items': items, 'total': total})
-
-@csrf_exempt
-@require_POST
-def recalc_order_total(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    operator = getattr(order, "employee", None)
-    operator_name = getattr(operator, "name", "-") if operator else "-"
-
-    try:
-        payload = json.loads(request.body or '{}')
-    except Exception:
-        payload = {}
-    edit_ops_raw = payload.get('edit_ops', {}) or {}
-
-    # нормализация edit_ops → int ключи
-    edit_ops = {
-        int(pid): {
-            "added": int(v.get("added", 0) or 0),
-            "removed": int(v.get("removed", 0) or 0),
-        }
-        for pid, v in edit_ops_raw.items() if str(pid).isdigit()
-    }
-
-    # baseline из сессии → int ключи
-    session_baseline = request.session.get('baseline', {}) or {}
-    prev_map = {int(pid): int(qty or 0) for pid, qty in session_baseline.items() if str(pid).isdigit()}
-
-    delta_items = []
-    for it in order.items.filter(cancelled=False, quantity__gt=0).select_related('product'):
-        pid = getattr(it.product, 'id', None)
-        if pid is None:
-            continue
-        cur_qty = int(it.quantity or 0)
-        prev_qty = int(prev_map.get(pid, getattr(it, "original_quantity", 0) or 0))
-        final_diff = max(0, cur_qty - prev_qty)
-
-        to_print = 0
-        if it.is_new and (it.original_quantity or 0) == 0:
-            to_print = cur_qty
-        else:
-            if pid in edit_ops:
-                added = edit_ops[pid]["added"]
-                if final_diff > 0:
-                    to_print = max(0, min(added, final_diff))
-                elif added > 0:
-                    to_print = added
-            else:
-                to_print = final_diff
-
-        if to_print > 0:
-            it_copy = it
-            it_copy.quantity = to_print
-            delta_items.append(it_copy)
-
-        print(
-            f"DEBUG item {pid}: cur={cur_qty}, prev={prev_qty}, diff={final_diff}, "
-            f"to_print={to_print}, is_new={getattr(it, 'is_new', False)}"
-        )
-
-    # печать
-    if delta_items:
-        # список кухонных принтеров
-        KITCHEN_PRINTERS = ["XP-80C (copy 1)"]  # XP-80D не используется
-
-        # печать на кухню сразу на все принтеры
-        for printer in KITCHEN_PRINTERS:
-            print_to_printer(
-                printer,
-                order.receipt_number,
-                order.order_time,
-                delta_items,
-                kitchen=True,
-                order_type="",
-                operator_name=operator_name,
-                recalc=True,
-                previous_quantities=prev_map,
-                edit_ops=edit_ops
-            )
-
-        # печать на кассу
-        print_to_printer(
-            "XP-80",
-            order.receipt_number,
-            order.order_time,
-            delta_items,
-            kitchen=False,
-            order_type="",
-            operator_name=operator_name,
-            recalc=True,
-            previous_quantities=prev_map,
-            edit_ops=edit_ops
-        )
-
-    # 🔹 обновляем baseline и сбрасываем is_new
-    for it in order.items.filter(cancelled=False):
-        it.original_quantity = it.quantity
-        it.is_new = False
-        it.save(update_fields=["original_quantity", "is_new"])
-    request.session['baseline'] = {
-        str(it.product.id): int(it.quantity or 0)
-        for it in order.items.filter(cancelled=False).select_related('product')
-    }
-
-    items, total = _recalc_and_serialize(order)
-    return JsonResponse({
-        'ok': True,
-        'recalc': bool(delta_items),
-        'changed': bool(delta_items),
-        'items': items,
-        'total': total,
-        'action': 'recalc'
-    })
-
-
-def _recalc_and_serialize(order):
-    items = []
-    total = 0
-    # Берём только блюда с количеством > 0
-    for it in order.items.filter(cancelled=False, quantity__gt=0).select_related('product'):
-        line_total = it.quantity * it.price
-        total += line_total
-        items.append({
-            "id": it.id,
-            "name": it.product.name,
-            "quantity": it.quantity,
-            "line_total": line_total,
-        })
-    return items, total
-
-
-
-
-
-@csrf_exempt
-@require_POST
-def order_ready(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-    order.status = "ready"
-    order.save(update_fields=["status"])
-    order.items.filter(is_draft=True).update(is_draft=False)
-    return JsonResponse({"ok": True})
-
-@csrf_exempt
-@require_GET
-def order_cancel(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    # берём кассира из сессии
-    emp_id = request.session.get("employee_id")
-    emp = Employee.objects.filter(id=emp_id).first()
-
-    # фиксируем единое время отмены (доверенное, а не системные часы)
-    cancelled_time = get_true_now_utc()
-
-    # берём все позиции заказа
-    cancelled_items = order.items.all()
-
-    # печать чека отмены (до изменения флагов)
-    if cancelled_items.exists():
-        print_to_printer(
-            "XP-80C (copy 1)",
-            order.receipt_number,
-            order.order_time,
-            cancelled_items,
-            kitchen=True,
-            order_type="Отмена",
-            operator_name=emp.name if emp else "-"
-        )
-        print_to_printer(
-            "XP-80",
-            order.receipt_number,
-            order.order_time,
-            cancelled_items,
-            kitchen=False,
-            order_type="Отмена",
-            operator_name=emp.name if emp else "-"
-        )
-
-    # помечаем все позиции как отменённые
-    cancelled_items.update(
-        cancelled=True,
-        cancelled_by=emp,
-        cancelled_at=cancelled_time
-    )
-
-    # проставляем статус и поля отмены у заказа
-    order.status = "cancelled"
-    order.cancelled = True
-    order.cancelled_at = cancelled_time
-    order.cancelled_by = emp
-    order.save(update_fields=["status", "cancelled", "cancelled_at", "cancelled_by"])
-
-    return JsonResponse({"ok": True})
 
 import pytz
 
@@ -1681,16 +1237,11 @@ def order_receipt_reprint(request, order_id):
     return JsonResponse({"ok": True})
 
 
-
-
 from django.http import JsonResponse
 from django.views.decorators.http import require_GET
 from django.shortcuts import get_object_or_404
 from .models import Order
   # импортируем функцию
-
-
-
 
 
 # ---------------------------------------------------------------------------
@@ -2212,19 +1763,12 @@ def print_receipt_direct(order):
         print(f"Ошибка печати кухонного чека: {e}")
 
 
-
-
-
-
-
-
 def print_receipt_view(request, order_id):
     order = get_object_or_404(Order, id=order_id)
     print_receipt_async(order)   # печать чека (в фоне, касса не ждёт принтер)
     order.status = 'pending'      # 🔹 оставляем заказ в списке "Заказы"
     order.save()
     return JsonResponse({'ok': True, 'order_id': order.id, 'status': order.status})
-
 
 
 from django.views.decorators.http import require_GET
@@ -2263,219 +1807,6 @@ def reprint_receipt_view(request, order_id):
         }, status=500)
 
 
-def _unused_old_reprint_receipt_view_body(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    try:
-        import win32ui
-        from decimal import Decimal
-        import traceback
-        from datetime import datetime
-        import pytz
-
-        # ===== FIX: корректное локальное время (через timestamp) =====
-        tz = pytz.timezone("Asia/Bishkek")
-        order_dt = order.order_time
-        try:
-            ts = order_dt.timestamp()
-        except Exception:
-            from calendar import timegm
-            if getattr(order_dt, "tzinfo", None) is None:
-                ts = timegm(order_dt.utctimetuple())
-            else:
-                ts = order_dt.timestamp()
-        order_dt_local = datetime.fromtimestamp(ts, tz)
-
-        order_no = getattr(order, "receipt_number", None) or 0
-        PRINTER_CLIENT = "XP-80"
-
-        # Шрифты
-        font_bold = win32ui.CreateFont({"name": "Consolas", "height": 28, "weight": 800, "charset": 204})
-        font_total = win32ui.CreateFont({"name": "Consolas", "height": 36, "weight": 800, "charset": 204})
-        font_order_no = win32ui.CreateFont({"name": "Consolas", "height": 60, "weight": 800, "charset": 204})
-        font_grand_total = win32ui.CreateFont({"name": "Consolas", "height": 72, "weight": 800, "charset": 204})
-
-        # Разметка
-        margin_left = 10
-        line_h = 28
-        x_name  = margin_left
-        x_qty   = margin_left + 250
-        x_price = margin_left + 340
-        x_total = margin_left + 440
-        RIGHT_EDGE = margin_left + 560
-        FULL_LINE = "=" * 60  # длинная линия от края до края
-
-        # Утилиты
-        def draw_text(pdc, x, y, text, font=font_bold):
-            pdc.SelectObject(font)
-            pdc.TextOut(x, y, str(text))
-
-        def draw_right(pdc, y, text, x_right, font=font_bold):
-            pdc.SelectObject(font)
-            w, _ = pdc.GetTextExtent(str(text))
-            pdc.TextOut(x_right - w, y, str(text))
-
-        def draw_center(pdc, y, text, size=36):
-            font_line = win32ui.CreateFont({"name": "Consolas", "height": size, "weight": 800, "charset": 204})
-            pdc.SelectObject(font_line)
-            s = str(text)
-            w, _ = pdc.GetTextExtent(s)
-            x_center = (RIGHT_EDGE - margin_left) // 2 - w // 2 + margin_left
-            pdc.TextOut(x_center, y, s)
-
-        def draw_row(pdc, y, name, qty, price, total):
-            """
-            Рисует строку: сначала название (с переносом),
-            затем на новой строке количество, цену и сумму.
-            """
-            pdc.SelectObject(font_bold)
-            max_width = x_qty - x_name - 10
-            words = str(name).split(" ")
-            lines = []
-            current = ""
-
-            for word in words:
-                trial = current + (" " if current else "") + word
-                w, _ = pdc.GetTextExtent(trial)
-                if w <= max_width:
-                    current = trial
-                else:
-                    if current:
-                        lines.append(current)
-                    current = word
-            if current:
-                lines.append(current)
-
-            # 🔹 Рисуем название (в несколько строк)
-            for line in lines:
-                draw_text(pdc, x_name, y, line)
-                y += line_h
-
-            # 🔹 Рисуем цифры на новой строке
-            draw_text(pdc, x_qty,   y, f"{int(qty)}")
-            draw_text(pdc, x_price, y, f"{int(price)}")
-            draw_text(pdc, x_total, y, f"{int(total)}")
-            y += line_h
-
-            return y
-
-        # ===== Печать чека =====
-        pdc = win32ui.CreateDC()
-        pdc.CreatePrinterDC(PRINTER_CLIENT)
-        pdc.StartDoc(f"Клиентский чек №{order_no}")
-        pdc.StartPage()
-
-        y = 0
-        # Шапка (новый стиль)
-        draw_center(pdc, y, f"ЗАКАЗ №{order_no}", size=60); y += 70
-        draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        draw_center(pdc, y, "BILAL FRIED CHICKEN", size=36); y += 40
-        draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-
-        operator = getattr(order, "employee", None)
-        draw_text(pdc, x_name, y, f"Оператор: {getattr(operator, 'name', '-') if operator else '-'}"); y += line_h
-        draw_text(pdc, x_name, y, order_dt_local.strftime('%Y.%m.%d %H:%M:%S')); y += line_h
-
-        draw_text(pdc, x_name,  y, "Наименование")
-        draw_text(pdc, x_qty,   y, "К-во")
-        draw_text(pdc, x_price, y, "Цена")
-        draw_text(pdc, x_total, y, "Сумма"); y += line_h
-        draw_text(pdc, x_name, y, FULL_LINE, size=28); y += line_h
-
-        total_sum = Decimal("0")
-        for item in order.items.filter(cancelled=False):
-            qty   = Decimal(item.quantity)
-            price = Decimal(item.price or item.product.price)
-            line_total = price * qty
-            total_sum += line_total
-            y = draw_row(pdc, y, item.product.name, qty, price, line_total)
-
-        draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        _disc = Decimal(getattr(order, "discount", 0) or 0)
-        if _disc > 0:
-            draw_text(pdc, x_name, y, f"Сумма: {int(total_sum)} сом", size=28); y += line_h
-            draw_text(pdc, x_name, y, f"Скидка -{int(_disc)} сом", size=36); y += line_h
-            if getattr(order, "discount_note", ""):
-                draw_text(pdc, x_name, y, str(order.discount_note)[:40], size=24); y += line_h
-            total_sum = total_sum - _disc
-        draw_text(pdc, x_name, y, "ИТОГО:", font=font_grand_total)
-        draw_right(pdc, y, f"{int(total_sum)} сом", RIGHT_EDGE, font=font_grand_total); y += 80
-        draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        draw_center(pdc, y, "Оплата: Наличные", size=28); y += line_h
-        if getattr(order, "note", None):
-            draw_center(pdc, y, f"Комментарий: {order.note}", size=28); y += line_h
-        draw_center(pdc, y, "Спасибо за покупку!", size=36); y += 40
-        draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-
-        pdc.EndPage()
-        pdc.EndDoc()
-        pdc.DeleteDC()
-
-        return JsonResponse({'ok': True, 'reprinted': True})
-
-    except Exception as e:
-        import traceback
-        return JsonResponse({
-            'error': f'Ошибка печати клиентского чека: {e}',
-            'trace': traceback.format_exc()
-        }, status=500)
-
-
-    except Exception as e:
-        import traceback
-        return JsonResponse({
-            'error': f'Ошибка печати клиентского чека: {e}',
-            'trace': traceback.format_exc()
-        }, status=500)
-
-
-
-
-@csrf_exempt
-@require_POST
-def create_order_view(request):
-    """
-    Создание нового заказа из корзины.
-    Ожидает JSON: { employee_id, items: [{id, qty, price}], note }
-    """
-    try:
-        data = json.loads(request.body.decode("utf-8"))
-    except Exception:
-        return JsonResponse({"ok": False, "error": "Invalid JSON"}, status=400)
-
-    emp = Employee.objects.filter(id=data.get("employee_id")).first()
-    items = data.get("items", [])
-    if not items:
-        return JsonResponse({"ok": False, "error": "No items"}, status=400)
-
-    total = sum(Decimal(str(i["price"])) * int(i["qty"]) for i in items)
-
-    # создаём заказ — receipt_number проставится автоматически в save()
-    order = Order(
-        employee=emp,
-        total=total,
-        note=data.get("note", ""),
-        status="pending",
-        order_type=data.get("order_type", "here")
-    )
-    order.save()  # 🔹 важно вызвать save(), чтобы сработала логика циклической нумерации
-
-    for i in items:
-        product = get_object_or_404(Product, id=int(i["id"]))
-        OrderItem.objects.create(
-            order=order,
-            product=product,
-            quantity=int(i["qty"]),
-            price=Decimal(str(i["price"])),
-            options=i.get("options", [])
-        )
-
-    return JsonResponse({
-        "ok": True,
-        "order_number": order.receipt_number,  # 🔹 теперь возвращаем циклический номер
-        "status": order.status
-    })
-
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -2492,33 +1823,6 @@ from .models import OrderItem
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from .models import OrderItem
-
-def reduce_order_item_quantity(request, item_id):
-    item = get_object_or_404(OrderItem, id=item_id)
-
-    try:
-        new_qty = int(request.POST.get("quantity"))
-    except (TypeError, ValueError):
-        return JsonResponse({"ok": False, "error": "invalid_quantity"})
-
-    if new_qty <= 0:
-        item.delete()  # или item.cancelled = True, если хочешь помечать отмену
-    else:
-        item.quantity = new_qty
-        item.save()
-
-    order = item.order
-
-    # 👉 вот здесь вставляется твой блок
-    items = [{
-        "id": it.id,
-        "name": it.product.name,
-        "quantity": it.quantity,
-        "line_total": float(it.line_total),  # теперь работает
-    } for it in order.items.filter(cancelled=False)]
-
-    return JsonResponse({"ok": True, "items": items, "total": float(order.total)})
-
 
 
 import subprocess
@@ -2878,65 +2182,6 @@ def print_to_printer(
 
 
 # ===== Хелперы =====
-def _serialize_items(order):
-    items = order.items.filter(cancelled=False).select_related('product')
-    return [{
-        'id': it.id,
-        'name': it.product.name,
-        'quantity': it.quantity,
-        'line_total': float(it.price * it.quantity),
-    } for it in items]
-
-def _recalc_and_serialize(order):
-    apply_order_discount(order, save=True)   # итог = сумма − скидка
-    return _serialize_items(order), float(order.total)
-
-
-
-
-
-@require_GET
-def recalc_order_view(request, order_id):
-    order = get_object_or_404(Order, id=order_id)
-
-    try:
-        # 🔹 берём только новые блюда или удалённые
-        new_items = order.items.filter(is_new=True, cancelled=False)
-
-        # если нет новых блюд → ничего не печатаем
-        if not new_items.exists():
-            return JsonResponse({'ok': True, 'msg': 'Изменений нет', 'items': [], 'total': order.total})
-
-        # список кухонных принтеров
-        KITCHEN_PRINTERS = ["XP-80C (copy 1)"]  # XP-80D не используется
-
-        # печать на кухню сразу на все принтеры
-        for printer in KITCHEN_PRINTERS:
-            print_to_printer(printer, order.receipt_number, order.order_time, new_items, kitchen=True)
-
-        # печать на кассу
-        print_to_printer("XP-80", order.receipt_number, order.order_time, new_items, kitchen=False)
-
-        # сбрасываем флаг is_new
-        new_items.update(is_new=False)
-
-        return JsonResponse({
-            'ok': True,
-            'recalc': True,
-            'items': [
-                {
-                    "id": it.id,
-                    "name": it.product.name,
-                    "quantity": it.quantity,
-                    "line_total": int(it.quantity * (it.price or it.product.price))
-                } for it in order.items.filter(cancelled=False)
-            ],
-            'total': int(order.items.filter(cancelled=False).aggregate(total=Sum(F('quantity')*F('price')))['total'] or 0)
-        })
-
-    except Exception as e:
-        return JsonResponse({'error': str(e)}, status=500)
-
 
 
 @require_POST
@@ -3112,7 +2357,6 @@ def kitchen_screen(request):
     })
 
 
-
 @csrf_exempt
 @require_POST
 def update_dish_order(request):
@@ -3151,57 +2395,6 @@ from django.db.models import Sum
 from django.shortcuts import render
 from django.utils import timezone
 from .models import OrderItem
-
-def cancelled_report(request):
-    # диапазон дат можно брать из GET параметров
-    start = request.GET.get("start")
-    end = request.GET.get("end")
-
-    if start and end:
-        start = timezone.datetime.fromisoformat(start)
-        end = timezone.datetime.fromisoformat(end)
-    else:
-        # по умолчанию — сегодня (доверенное бишкекское время)
-        today = get_bishkek_now().date()
-        start = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.min.time()))
-        end = timezone.make_aware(timezone.datetime.combine(today, timezone.datetime.max.time()))
-
-    items = OrderItem.objects.filter(
-        order__order_time__gte=start,
-        order__order_time__lte=end,
-        cancelled=True
-    ).select_related("order", "product", "cancelled_by")
-
-    grouped = {}
-    total_sum = 0
-    for it in items:
-        order = it.order
-        receipt = order.receipt_number or "-"
-        cancelled_by = it.cancelled_by.name if it.cancelled_by else "неизвестно"
-        cancelled_at = it.cancelled_at or order.order_time
-        key = (receipt, cancelled_by, cancelled_at)
-
-        price = it.price or it.product.price or 0
-        qty = it.original_quantity or it.quantity or 0
-        total = price * qty
-        total_sum += total
-
-        if key not in grouped:
-            grouped[key] = {"items": [], "order_total": 0}
-        grouped[key]["items"].append(f"{it.product.name} × {qty} шт = {total:.2f} сом")
-        grouped[key]["order_total"] += total
-
-    return render(request, "report_by_date.html", {
-        "grouped": grouped,
-        "total_sum": total_sum,
-        "start": start,
-        "end": end,
-    })
-
-
-
-
-
 
 
 from django.http import JsonResponse
