@@ -2440,3 +2440,69 @@ def health(request):
 
     info['ok'] = (info.get('db') == 'ok' and not info.get('printers_missing'))
     return JsonResponse(info, json_dumps_params={'ensure_ascii': False})
+
+
+# ===================== Касса: смена, наличные, X/Z-отчёты (ФПО) =====================
+import json as _json
+from . import fiscal as _fiscal
+
+
+def _current_emp(request):
+    return Employee.objects.filter(id=request.session.get("employee_id")).first()
+
+
+@csrf_exempt
+def x_report_view(request):
+    """X-отчёт (без гашения) — срез открытой смены, смену не закрывает."""
+    data = _fiscal.x_report()
+    if not data:
+        return JsonResponse({"ok": False, "error": "Нет открытой смены"})
+    return JsonResponse({"ok": True, "report": data})
+
+
+@csrf_exempt
+def z_report_view(request):
+    """Z-отчёт (с гашением) — закрывает смену, фискальный документ в ГНС."""
+    data = _fiscal.z_report(by=_current_emp(request))
+    if not data:
+        return JsonResponse({"ok": False, "error": "Нет открытой смены"})
+    return JsonResponse({"ok": True, "report": data})
+
+
+@csrf_exempt
+def z_copy_view(request):
+    """Копия последнего Z-отчёта."""
+    data = _fiscal.last_z_report()
+    if not data:
+        return JsonResponse({"ok": False, "error": "Z-отчётов ещё не было"})
+    return JsonResponse({"ok": True, "report": data})
+
+
+def _cash_body(request):
+    try:
+        body = _json.loads(request.body.decode("utf-8")) if request.body else {}
+    except Exception:
+        body = {}
+    return body.get("amount"), (body.get("note") or "")
+
+
+@csrf_exempt
+def cash_in_view(request):
+    """Внесение наличных."""
+    amount, note = _cash_body(request)
+    try:
+        r = _fiscal.cash_in(amount, by=_current_emp(request), note=note)
+    except (ValueError, TypeError, InvalidOperation):
+        return JsonResponse({"ok": False, "error": "Неверная сумма"})
+    return JsonResponse({"ok": True, "id": r.id, "total": str(r.total)})
+
+
+@csrf_exempt
+def cash_out_view(request):
+    """Изъятие наличных."""
+    amount, note = _cash_body(request)
+    try:
+        r = _fiscal.cash_out(amount, by=_current_emp(request), note=note)
+    except (ValueError, TypeError, InvalidOperation):
+        return JsonResponse({"ok": False, "error": "Неверная сумма"})
+    return JsonResponse({"ok": True, "id": r.id, "total": str(r.total)})

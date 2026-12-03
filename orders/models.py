@@ -43,7 +43,6 @@ class Product(models.Model):
     cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0, verbose_name="Себестоимость")
     created_at = models.DateTimeField(null=True, verbose_name="Дата создания")
     is_active = models.BooleanField(default=True, verbose_name="Показывать в меню")
-    image = models.ImageField(upload_to='products/', null=True, blank=True, verbose_name="Фото")
 
     ingredient_type = models.CharField(
         max_length=50,
@@ -332,17 +331,49 @@ class CategoryOrder(models.Model):
         return f"{self.name} ({self.order})"
 
 
-class FiscalReceipt(models.Model):
-    """Фискальный чек ФПО: продажа (приход) или возврат прихода.
+class Shift(models.Model):
+    """Кассовая смена. В пределах смены считаются X- и Z-отчёты.
+    Открывается автоматически при первой операции, закрывается Z-отчётом."""
+    STATUS_CHOICES = [('open', 'Открыта'), ('closed', 'Закрыта')]
+    number = models.PositiveIntegerField(default=1, verbose_name="Номер смены")
+    cashier = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, verbose_name="Открыл")
+    opened_at = models.DateTimeField(default=get_true_now_utc, verbose_name="Открыта")
+    closed_at = models.DateTimeField(null=True, blank=True, verbose_name="Закрыта")
+    status = models.CharField(max_length=10, choices=STATUS_CHOICES, default='open', verbose_name="Статус")
 
-    Создаётся на каждую продажу и на каждый возврат, затем уходит оператору ФПО
-    и в ГНС. Это ОТДЕЛЬНАЯ неизменяемая запись (снимок позиций в items), а не
-    ссылка на меняющийся заказ — так фискальные данные не «поедут», если заказ
-    потом тронут. Поля оператора (fiscal_sign/qr/operator_doc_id) заполняются,
-    когда оператор принял чек; до подключения реального оператора их ставит
-    заглушка (см. orders/fiscal/providers.py).
+    class Meta:
+        db_table = "shifts"
+        ordering = ["-id"]
+        verbose_name = "Смена"
+        verbose_name_plural = "Смены"
+
+    def __str__(self):
+        return f"Смена №{self.number} ({self.get_status_display()})"
+
+    def save(self, *args, **kwargs):
+        if not self.pk and (self.number is None or self.number == 1):
+            last = Shift.objects.order_by("-number").first()
+            self.number = (last.number + 1) if last else 1
+        super().save(*args, **kwargs)
+
+
+class FiscalReceipt(models.Model):
+    """Фискальный документ ФПО: продажа, возврат, внесение/изъятие наличных и
+    Z-отчёт (закрытие смены). Единый журнал фискальных событий — все уходят
+    оператору ФПО и в ГНС через одну очередь отправки. Это ОТДЕЛЬНАЯ неизменяемая
+    запись (снимок позиций в items), а не ссылка на меняющийся заказ. Поля
+    оператора (fiscal_sign/qr/operator_doc_id) заполняются, когда оператор принял
+    документ; до подключения реального оператора их ставит заглушка.
+
+    X-отчёт сюда НЕ пишется: он «без гашения», не фискальный и считается на лету.
     """
-    KIND_CHOICES = [('sale', 'Приход (продажа)'), ('return', 'Возврат прихода')]
+    KIND_CHOICES = [
+        ('sale', 'Приход (продажа)'),
+        ('return', 'Возврат прихода'),
+        ('cash_in', 'Внесение наличных'),
+        ('cash_out', 'Изъятие наличных'),
+        ('z_report', 'Z-отчёт (закрытие смены)'),
+    ]
     STATUS_CHOICES = [
         ('pending', 'В очереди на отправку'),
         ('offline', 'Офлайн-очередь (нет связи)'),
@@ -364,6 +395,10 @@ class FiscalReceipt(models.Model):
     payment_method = models.CharField(max_length=10, choices=PAYMENT_CHOICES, default='cash', verbose_name="Оплата")
     created_at = models.DateTimeField(default=get_true_now_utc, verbose_name="Время чека")
     cashier = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, verbose_name="Кассир")
+    shift = models.ForeignKey(
+        Shift, null=True, blank=True, on_delete=models.SET_NULL,
+        related_name='fiscal_receipts', verbose_name="Смена"
+    )
 
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 

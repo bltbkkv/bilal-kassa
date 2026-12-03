@@ -79,6 +79,13 @@ urlpatterns = [
     path('update-dish-order/', views.update_dish_order, name='update_dish_order'),
     path('update-category-order/', views.update_category_order, name='update_category_order'),
 
+    # Касса: смена, наличные, X/Z-отчёты (на базе ФПО)
+    path('kassa/x/', views.x_report_view, name='x_report'),
+    path('kassa/z/', views.z_report_view, name='z_report'),
+    path('kassa/z/copy/', views.z_copy_view, name='z_report_copy'),
+    path('kassa/cash-in/', views.cash_in_view, name='cash_in'),
+    path('kassa/cash-out/', views.cash_out_view, name='cash_out'),
+
     # выход из киоска / завершение / проверка
     path("exit_kiosk", views.exit_kiosk, name="exit_kiosk"),
     path("shutdown/", shutdown),

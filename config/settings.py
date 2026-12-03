@@ -100,8 +100,8 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.0/ref/settings/#databases
 
-# Папка для данных, в которую программа ПИШЕТ (база, фото блюд). По умолчанию —
-# папка проекта (удобно для разработки). В установленной на кассу версии задайте
+# Папка для данных, в которую программа ПИШЕТ (база). По умолчанию — папка
+# проекта (удобно для разработки). В установленной на кассу версии задайте
 # BILAL_DATA_DIR в записываемое место (например, саму папку установки или
 # %PROGRAMDATA%\BilalKassa) — тогда база не будет упираться в права Program Files.
 DATA_DIR = Path(os.environ.get("BILAL_DATA_DIR", str(BASE_DIR)))
@@ -160,9 +160,6 @@ STORAGES = {
     "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
 }
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
-
-MEDIA_URL = '/media/'
-MEDIA_ROOT = DATA_DIR / 'media'
 
 TIME_ZONE = 'Asia/Bishkek'
 USE_TZ = True

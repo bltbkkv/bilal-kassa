@@ -169,6 +169,50 @@
       }
     }
 
+    // ----- Касса: смена, наличные, X/Z-отчёты (ФПО) -----
+    function fmtReport(r) {
+      return `Смена №${r.shift}${r.cashier ? ' · ' + r.cashier : ''} (${r.status === 'open' ? 'открыта' : 'закрыта'})\n`
+        + `\nПродажи: ${r.sales} сом (нал ${r.sales_cash}, карта ${r.sales_card}), чеков: ${r.sales_count}`
+        + `\nВозвраты: ${r.returns} сом (нал ${r.returns_cash}, карта ${r.returns_card}), шт: ${r.returns_count}`
+        + `\nВнесения: ${r.cash_in}   Изъятия: ${r.cash_out}`
+        + `\nНаличные в кассе: ${r.cash_drawer} сом`
+        + `\nИтого (продажи − возвраты): ${r.net} сом`;
+    }
+    async function kassaGet(url) {
+      const res = await fetch(url);
+      return res.json().catch(() => ({}));
+    }
+    async function xReport() {
+      const d = await kassaGet('/kassa/x/');
+      if (d.ok) alert('X-ОТЧЁТ (без гашения)\n\n' + fmtReport(d.report));
+      else alert(d.error || 'Ошибка');
+    }
+    async function zReport() {
+      if (!confirm('Снять Z-отчёт и закрыть смену? Итоги уйдут в ГНС, смена закроется.')) return;
+      const d = await kassaGet('/kassa/z/');
+      if (d.ok) alert('Z-ОТЧЁТ — смена закрыта\n\n' + fmtReport(d.report));
+      else alert(d.error || 'Ошибка');
+    }
+    async function zCopy() {
+      const d = await kassaGet('/kassa/z/copy/');
+      if (d.ok) alert('КОПИЯ Z-ОТЧЁТА\n\n' + fmtReport(d.report));
+      else alert(d.error || 'Ошибка');
+    }
+    async function cashOp(url, title) {
+      const v = prompt(title + ' — сумма (сом):', '');
+      if (v === null || v.trim() === '') return;
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ amount: v.trim() })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (d.ok) alert(title + ' оформлено: ' + d.total + ' сом');
+      else alert(d.error || 'Ошибка');
+    }
+    function cashIn() { cashOp('/kassa/cash-in/', 'Внесение'); }
+    function cashOut() { cashOp('/kassa/cash-out/', 'Изъятие'); }
+
     function setCellEmpty(cell) {
       cell.dataset.orderId = '';
       cell.className = 'order-cell empty';
@@ -218,6 +262,14 @@
   </header>
 
   <div class="container">
+    <div class="kassa-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
+      <button type="button" onclick="xReport()">X-отчёт</button>
+      <button type="button" onclick="zReport()">Z-отчёт</button>
+      <button type="button" onclick="zCopy()">Копия Z</button>
+      <button type="button" onclick="cashIn()">Внесение</button>
+      <button type="button" onclick="cashOut()">Изъятие</button>
+    </div>
+
     <h2>Заказы — Готовятся</h2>
 
     <div id="orderGrid" class="order-grid">

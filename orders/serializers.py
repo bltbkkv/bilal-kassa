@@ -4,7 +4,7 @@ from .models import Product, Order, OrderItem, Supply
 class ProductSerializer(serializers.ModelSerializer):
     class Meta:
         model = Product
-        fields = ['id', 'name', 'category', 'price', 'image']
+        fields = ['id', 'name', 'category', 'price']
 
 class OrderItemSerializer(serializers.ModelSerializer):
     product = ProductSerializer()

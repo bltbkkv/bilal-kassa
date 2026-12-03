@@ -8,5 +8,9 @@
 
 Как подключить реального оператора — см. README (раздел «ФПО»).
 """
-from .service import create_sale, create_return, send, send_pending  # noqa: F401
+from .service import (  # noqa: F401
+    create_sale, create_return, send, send_pending,
+    open_shift, current_shift, cash_in, cash_out,
+    x_report, z_report, last_z_report,
+)
 from .providers import FiscalProvider, SendResult, get_provider  # noqa: F401

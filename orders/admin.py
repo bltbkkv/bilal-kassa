@@ -77,7 +77,7 @@ class ProductAdminForm(forms.ModelForm):
         # created_at нигде в приложении не используется), показывать их
         # в форме только сбивает с толку.
         fields = [
-            'name', 'category', 'price', 'image', 'is_active',
+            'name', 'category', 'price', 'is_active',
             'cost_price', 'ingredient_type', 'ingredient_usage',
         ]
         widgets = {
@@ -109,7 +109,7 @@ class ProductAdmin(admin.ModelAdmin):
     # обычном добавлении блюда.
     fieldsets = (
         (None, {
-            "fields": ("name", "category", "price", "image", "is_active"),
+            "fields": ("name", "category", "price", "is_active"),
         }),
         ("Дополнительно (для учёта себестоимости и остатков ингредиентов)", {
             "classes": ("collapse",),
@@ -162,3 +162,14 @@ class FiscalReceiptAdmin(admin.ModelAdmin):
             if _fiscal_send(r.id):
                 ok += 1
         self.message_user(request, f"Принято ГНС: {ok} из {queryset.count()}")
+
+
+# ===================== Кассовые смены =====================
+from .models import Shift
+
+
+@admin.register(Shift)
+class ShiftAdmin(admin.ModelAdmin):
+    list_display = ("number", "status", "cashier", "opened_at", "closed_at")
+    list_filter = ("status",)
+    readonly_fields = ("number", "opened_at", "closed_at")

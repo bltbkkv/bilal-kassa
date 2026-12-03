@@ -479,7 +479,7 @@ html, body {
      data-id="{{ p.id }}"
      data-name="{{ p.name }}"
      data-price="{{ p.price|stringformat:'0.2f' }}">
-  <img src="{% if p.image %}{{ p.image.url }}{% else %}{% static 'images/placeholder.jpg' %}{% endif %}" alt="{{ p.name }}">
+  <img src="{% static 'images/placeholder.jpg' %}" alt="{{ p.name }}">
   <div class="item-name">{{ p.name }}</div>
   <div class="item-price">{{ p.price }} сом</div>
 </div>
