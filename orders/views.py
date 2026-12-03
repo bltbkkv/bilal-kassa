@@ -2457,6 +2457,8 @@ def x_report_view(request):
     data = _fiscal.x_report()
     if not data:
         return JsonResponse({"ok": False, "error": "Нет открытой смены"})
+    title = "X-ОТЧЁТ (без гашения)"
+    print_report(title, _report_lines(data, title))
     return JsonResponse({"ok": True, "report": data})
 
 
@@ -2466,6 +2468,8 @@ def z_report_view(request):
     data = _fiscal.z_report(by=_current_emp(request))
     if not data:
         return JsonResponse({"ok": False, "error": "Нет открытой смены"})
+    title = "Z-ОТЧЁТ (смена закрыта)"
+    print_report(title, _report_lines(data, title))
     return JsonResponse({"ok": True, "report": data})
 
 
@@ -2475,6 +2479,8 @@ def z_copy_view(request):
     data = _fiscal.last_z_report()
     if not data:
         return JsonResponse({"ok": False, "error": "Z-отчётов ещё не было"})
+    title = "КОПИЯ Z-ОТЧЁТА"
+    print_report(title, _report_lines(data, title))
     return JsonResponse({"ok": True, "report": data})
 
 
@@ -2486,14 +2492,26 @@ def _cash_body(request):
     return body.get("amount"), (body.get("note") or "")
 
 
+def _print_cash(title, r, emp, note):
+    sep = "-" * REPORT_WIDTH
+    lines = [title, sep, _row("Сумма", str(r.total))]
+    if emp:
+        lines.append(_row("Кассир", emp.name))
+    if note:
+        lines.append("Прим.: " + str(note)[:40])
+    print_report(title, lines)
+
+
 @csrf_exempt
 def cash_in_view(request):
     """Внесение наличных."""
     amount, note = _cash_body(request)
+    emp = _current_emp(request)
     try:
-        r = _fiscal.cash_in(amount, by=_current_emp(request), note=note)
+        r = _fiscal.cash_in(amount, by=emp, note=note)
     except (ValueError, TypeError, InvalidOperation):
         return JsonResponse({"ok": False, "error": "Неверная сумма"})
+    _print_cash("ВНЕСЕНИЕ НАЛИЧНЫХ", r, emp, note)
     return JsonResponse({"ok": True, "id": r.id, "total": str(r.total)})
 
 
@@ -2501,8 +2519,93 @@ def cash_in_view(request):
 def cash_out_view(request):
     """Изъятие наличных."""
     amount, note = _cash_body(request)
+    emp = _current_emp(request)
     try:
-        r = _fiscal.cash_out(amount, by=_current_emp(request), note=note)
+        r = _fiscal.cash_out(amount, by=emp, note=note)
     except (ValueError, TypeError, InvalidOperation):
         return JsonResponse({"ok": False, "error": "Неверная сумма"})
+    _print_cash("ИЗЪЯТИЕ НАЛИЧНЫХ", r, emp, note)
     return JsonResponse({"ok": True, "id": r.id, "total": str(r.total)})
+
+
+# ===================== Печать кассовых отчётов и операций с наличными =====================
+import threading as _threading
+
+REPORT_PRINTER = "XP-80"      # тот же термопринтер, что и для чеков
+REPORT_WIDTH = 32             # ширина строки (символов) для выравнивания сумм
+
+
+def _row(label, value):
+    """Строка 'метка .... значение' шириной REPORT_WIDTH."""
+    label, value = str(label), str(value)
+    space = REPORT_WIDTH - len(label) - len(value)
+    if space < 1:
+        space = 1
+    return f"{label}{' ' * space}{value}"
+
+
+def _report_lines(d, title):
+    """Собирает текст X/Z-отчёта (d — словарь из fiscal.x_report/z_report)."""
+    sep = "-" * REPORT_WIDTH
+    lines = [title, sep]
+    lines.append(_row(f"Смена №{d.get('shift', '')}", d.get("cashier", "") or ""))
+    if d.get("status"):
+        lines.append("Статус: " + ("открыта" if d["status"] == "open" else "закрыта"))
+    lines += [
+        sep,
+        _row("Продажи:", d.get("sales", "0")),
+        _row("  наличные", d.get("sales_cash", "0")),
+        _row("  карта", d.get("sales_card", "0")),
+        _row("  чеков", d.get("sales_count", 0)),
+        _row("Возвраты:", d.get("returns", "0")),
+        _row("  наличные", d.get("returns_cash", "0")),
+        _row("  карта", d.get("returns_card", "0")),
+        _row("  шт", d.get("returns_count", 0)),
+        sep,
+        _row("Внесения", d.get("cash_in", "0")),
+        _row("Изъятия", d.get("cash_out", "0")),
+        _row("Наличные в кассе", d.get("cash_drawer", "0")),
+        sep,
+        _row("ИТОГО (прод-возвр)", d.get("net", "0")),
+    ]
+    if d.get("fiscal"):
+        lines.append("Фискальный документ: да")
+    return lines
+
+
+def print_report(title, lines, printer=REPORT_PRINTER):
+    """Печатает текстовый отчёт на термопринтере. Не роняет вызвавшего: если
+    принтера нет или драйвер недоступен — просто пишет в лог (данные всё равно
+    показываются на экране)."""
+    def _job():
+        try:
+            import win32ui
+            from datetime import datetime
+            import pytz
+            now = datetime.now(pytz.timezone("Asia/Bishkek")).strftime("%d.%m.%Y %H:%M")
+
+            pdc = win32ui.CreateDC()
+            pdc.CreatePrinterDC(printer)
+            pdc.StartDoc(title)
+            pdc.StartPage()
+
+            font_head = win32ui.CreateFont({"name": "Consolas", "height": 34, "weight": 800})
+            font = win32ui.CreateFont({"name": "Consolas", "height": 26, "weight": 600})
+
+            x, y, lh = 10, 10, 30
+            pdc.SelectObject(font_head)
+            pdc.TextOut(x, y, "Bilal Fried Chicken"); y += 40
+            pdc.SelectObject(font)
+            pdc.TextOut(x, y, now); y += lh
+
+            for ln in lines:
+                pdc.TextOut(x, y, str(ln)); y += lh
+
+            y += lh
+            pdc.TextOut(x, y, " "); y += lh  # отступ перед обрезкой
+            pdc.EndPage()
+            pdc.EndDoc()
+        except Exception as e:
+            print(f"[report-print] не удалось напечатать '{title}': {e}")
+
+    _threading.Thread(target=_job, daemon=True, name="report-print").start()
