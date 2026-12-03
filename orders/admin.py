@@ -139,15 +139,6 @@ class EmployeeAdmin(admin.ModelAdmin):
 
 
 
-from .models import Promotion
-
-@admin.register(Promotion)
-class PromotionAdmin(admin.ModelAdmin):
-    list_display = ("name", "percent", "category", "product", "weekdays", "date_from", "date_to", "is_active")
-    list_editable = ("is_active",)
-    list_filter = ("is_active",)
-
-
 # ===================== ФПО: фискальные чеки =====================
 from .models import FiscalReceipt
 from .fiscal import send as _fiscal_send

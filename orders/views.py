@@ -24,7 +24,7 @@ from django.db.models import Q
 import json
 from decimal import Decimal
 
-from .models import Product, Order, OrderItem, Employee, CategoryOrder, Promotion
+from .models import Product, Order, OrderItem, Employee, CategoryOrder
 from .trusted_time import get_true_now_utc, get_bishkek_now, clock_drift_warning_message
 from django.db.models import Sum, F, ExpressionWrapper, DecimalField
 from datetime import datetime
@@ -106,69 +106,6 @@ def menu(request):
 
 
 # ===================== СКИДКИ =====================
-def _active_promotions(when_local):
-    """Акции, действующие в указанный момент (местное время)."""
-    day = when_local.date()
-    wd = str(when_local.weekday())
-    res = []
-    for p in Promotion.objects.filter(is_active=True).select_related('product'):
-        if p.date_from and day < p.date_from:
-            continue
-        if p.date_to and day > p.date_to:
-            continue
-        if p.weekdays and wd not in [x.strip() for x in p.weekdays.split(',')]:
-            continue
-        res.append(p)
-    return res
-
-
-def compute_discount(lines, when_local, manual_percent=Decimal('0')):
-    """lines: [(product, price, qty)]. Возвращает (скидка, пояснение).
-    На каждую позицию действует ОДНА лучшая акция (не суммируются).
-    Ручной процент считается от суммы после акций."""
-    promos = _active_promotions(when_local)
-    discount = Decimal('0')
-    names = []
-    for product, price, qty in lines:
-        line = Decimal(price) * int(qty)
-        best = None
-        for p in promos:
-            if p.product_id and p.product_id != product.id:
-                continue
-            if (not p.product_id) and p.category and (product.category or '').strip().lower() != p.category.strip().lower():
-                continue
-            if best is None or p.percent > best.percent:
-                best = p
-        if best:
-            discount += (line * best.percent / Decimal('100'))
-            if best.name not in names:
-                names.append(f"{best.name} -{best.percent.normalize():f}%")
-    subtotal = sum((Decimal(pr) * int(q) for _, pr, q in lines), Decimal('0'))
-    mp = Decimal(manual_percent or 0)
-    if mp > 0:
-        discount += (subtotal - discount) * mp / Decimal('100')
-        names.append(f"Ручная -{mp.normalize():f}%")
-    discount = min(discount.quantize(Decimal('1')), subtotal)  # в целых сомах
-    return discount, ", ".join(names)
-
-
-def _order_lines(order):
-    return [(it.product, it.price if it.price is not None else it.product.price, it.quantity)
-            for it in order.items.filter(cancelled=False, quantity__gt=0).select_related('product')]
-
-
-def apply_order_discount(order, save=False):
-    """Пересчитать скидку и итог заказа по текущим позициям."""
-    lines = _order_lines(order)
-    subtotal = sum((Decimal(p) * int(q) for _, p, q in lines), Decimal('0'))
-    when = pytz.utc.localize(order.order_time) if order.order_time.tzinfo is None else order.order_time
-    disc, note = compute_discount(lines, when.astimezone(pytz.timezone('Asia/Bishkek')), order.manual_discount_percent)
-    order.discount = disc
-    order.discount_note = note[:200]
-    order.total = subtotal - disc
-    if save:
-        order.save(update_fields=['discount', 'discount_note', 'total'])
-    return subtotal, disc
 
 
 def _admin_by_pin(pin, request=None):
@@ -187,53 +124,6 @@ def _admin_by_pin(pin, request=None):
     if ip:
         _pin_fail(ip)
     return None
-
-
-@csrf_exempt
-@require_POST
-def discount_preview(request):
-    """Показать кассиру скидку до оформления. Тело: {items:[{id,qty}], manual_percent, manual_pin}"""
-    try:
-        data = json.loads(request.body.decode('utf-8'))
-    except Exception:
-        return JsonResponse({'ok': False}, status=400)
-    lines = []
-    for i in data.get('items', []):
-        try:
-            p = Product.objects.get(id=int(i['id']))
-            lines.append((p, p.price if p.price is not None else Decimal(str(i['price'])), int(i['qty'])))
-        except Exception:
-            continue
-    mp = Decimal('0')
-    if data.get('manual_percent'):
-        if not _admin_by_pin(data.get('manual_pin'), request):
-            return JsonResponse({'ok': False, 'error': 'Неверный PIN администратора'}, status=403)
-        try:
-            mp = max(Decimal('0'), min(Decimal('100'), Decimal(str(data['manual_percent']).replace(',', '.'))))
-        except InvalidOperation:
-            mp = Decimal('0')
-    disc, note = compute_discount(lines, get_bishkek_now(), mp)
-    subtotal = sum((Decimal(p) * q for _, p, q in lines), Decimal('0'))
-    return JsonResponse({'ok': True, 'subtotal': str(subtotal), 'discount': str(disc),
-                         'total': str(subtotal - disc), 'note': note})
-
-
-@csrf_exempt
-@require_POST
-def set_manual_discount(request, order_id):
-    """Ручная скидка на уже созданный заказ. Тело: {percent, pin}. percent=0 снимает."""
-    order = get_object_or_404(Order, id=order_id)
-    try:
-        data = json.loads(request.body.decode('utf-8'))
-        pct = max(Decimal('0'), min(Decimal('100'), Decimal(str(data.get('percent', 0)).replace(',', '.'))))
-    except Exception:
-        return JsonResponse({'ok': False, 'error': 'Некорректный процент'}, status=400)
-    if pct > 0 and not _admin_by_pin(data.get('pin'), request):
-        return JsonResponse({'ok': False, 'error': 'Неверный PIN администратора'}, status=403)
-    order.manual_discount_percent = pct
-    subtotal, disc = apply_order_discount(order)
-    order.save(update_fields=['manual_discount_percent', 'discount', 'discount_note', 'total'])
-    return JsonResponse({'ok': True, 'subtotal': str(subtotal), 'discount': str(disc), 'total': str(order.total)})
 
 
 @csrf_exempt
@@ -281,27 +171,12 @@ def submit_order(request):
         if product.price is not None:
             p['_price'] = Decimal(product.price)
 
-    manual_pct = Decimal('0')
-    if data.get('manual_percent'):
-        if not _admin_by_pin(data.get('manual_pin'), request):
-            return JsonResponse({'ok': False, 'error': 'Неверный PIN администратора'}, status=403)
-        try:
-            manual_pct = max(Decimal('0'), min(Decimal('100'), Decimal(str(data['manual_percent']).replace(',', '.'))))
-        except InvalidOperation:
-            manual_pct = Decimal('0')
-
-    lines = [(products[p['id']], p['_price'], p['_qty']) for p in parsed_items]
-    subtotal = sum((pr * q for _, pr, q in lines), Decimal('0'))
-    discount, discount_note = compute_discount(lines, get_bishkek_now(), manual_pct)
-    total = subtotal - discount
+    total = sum((p['_price'] * p['_qty'] for p in parsed_items), Decimal('0'))
 
     # создаём заказ через save(), чтобы сработала логика receipt_number
     order = Order(
         employee=emp,
         total=total,
-        discount=discount,
-        discount_note=discount_note[:200],
-        manual_discount_percent=manual_pct,
         note=data.get('note', ''),
         status='pending',
         order_type=data.get('order_type', 'here'),
@@ -1283,8 +1158,6 @@ def order_receipt_reprint(request, order_id):
         kitchen=False,
         order_type="",
         operator_name=operator_name,  # передаём функцию в печать
-        discount=order.discount,
-        discount_note=order.discount_note,
     )
 
     return JsonResponse({"ok": True})
@@ -1509,13 +1382,6 @@ def print_receipt_direct(order):
 
         # Итог
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        _disc = Decimal(getattr(order, "discount", 0) or 0)
-        if _disc > 0:
-            draw_text(pdc, x_name, y, f"Сумма: {int(total_sum)} сом", size=28); y += line_h
-            draw_text(pdc, x_name, y, f"Скидка -{int(_disc)} сом", size=36); y += line_h
-            if getattr(order, "discount_note", ""):
-                draw_text(pdc, x_name, y, str(order.discount_note)[:40], size=24); y += line_h
-            total_sum = total_sum - _disc
         draw_text(pdc, x_name, y, "ИТОГО:", font=font_grand_total)
         draw_right(pdc, y, f"{int(total_sum)} сом", RIGHT_EDGE, font=font_grand_total); y += 80
         draw_center(pdc, y, f"{order_type}", size=48); y += 60
@@ -1942,8 +1808,6 @@ def print_to_printer(
     recalc=False,
     previous_quantities=None,
     edit_ops=None,
-    discount=0,
-    discount_note="",
 ):
     import win32ui
     import win32print
@@ -2197,13 +2061,6 @@ def print_to_printer(
             y = draw_row(pdc, y, name, qty, price, line_total)
 
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        _disc = Decimal(discount or 0)
-        if _disc > 0 and not recalc:
-            draw_text(pdc, x_name, y, f"Сумма: {int(total_sum)} сом", size=28); y += line_h
-            draw_text(pdc, x_name, y, f"Скидка -{int(_disc)} сом", size=36); y += line_h
-            if discount_note:
-                draw_text(pdc, x_name, y, str(discount_note)[:40], size=24); y += line_h
-            total_sum = total_sum - _disc
         draw_text(pdc, x_name, y, "ИТОГО:", size=72)
         draw_right(pdc, y, f"{int(total_sum)} сом", RIGHT_EDGE, size=72); y += 80
 

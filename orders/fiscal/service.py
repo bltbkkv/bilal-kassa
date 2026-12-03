@@ -70,13 +70,12 @@ def create_sale(order, payment_method=None):
     if existing:
         return existing
     total = Decimal(order.total or 0)
-    subtotal = total + Decimal(order.discount or 0)
     vat_rate, vat_amount, st_rate, st_amount = _taxes(total)
     r = FiscalReceipt.objects.create(
         order=order, kind="sale",
         payment_method=payment_method or order.payment_method or "cash",
         cashier=order.employee,
-        subtotal=subtotal, discount=Decimal(order.discount or 0), total=total,
+        total=total,
         vat_rate=vat_rate, vat_amount=vat_amount,
         sales_tax_rate=st_rate, sales_tax_amount=st_amount,
         items=_items_snapshot(order),
@@ -89,14 +88,12 @@ def create_return(order, by=None, reason=""):
     """Фискальный чек возврата прихода (ссылается на чек продажи этого заказа)."""
     sale = order.fiscal_receipts.filter(kind="sale").order_by("id").last()
     total = Decimal((sale.total if sale else order.total) or 0)
-    discount = Decimal((sale.discount if sale else order.discount) or 0)
-    subtotal = total + discount
     vat_rate, vat_amount, st_rate, st_amount = _taxes(total)
     r = FiscalReceipt.objects.create(
         order=order, kind="return", parent=sale,
         payment_method=(sale.payment_method if sale else order.payment_method) or "cash",
         cashier=by or order.employee,
-        subtotal=subtotal, discount=discount, total=total,
+        total=total,
         vat_rate=vat_rate, vat_amount=vat_amount,
         sales_tax_rate=st_rate, sales_tax_amount=st_amount,
         items=(sale.items if sale else _items_snapshot(order)),

@@ -33,52 +33,7 @@ function renderCart() {
     list.appendChild(li);
   });
   totalNode.textContent = fmt(total);
-  scheduleDiscountRefresh();
-}
-
-// 🏷 Скидки: сервер считает акции и ручную скидку, касса только показывает
-let _discTimer = null;
-function scheduleDiscountRefresh() {
-  clearTimeout(_discTimer);
-  _discTimer = setTimeout(refreshDiscount, 200);
-}
-function manualDiscountFields() {
-  const p = document.getElementById('manual-percent');
-  const pin = document.getElementById('manual-pin');
-  return { manual_percent: p ? p.value.trim() : '', manual_pin: pin ? pin.value.trim() : '' };
-}
-async function refreshDiscount() {
-  const totalNode = document.getElementById('cart-total');
-  const row = document.getElementById('cart-discount');
-  if (!totalNode) return;
-  if (!cart.length) {
-    if (row) row.style.display = 'none';
-    return;
-  }
-  try {
-    const res = await fetch('/orders/discount-preview/', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': csrftoken },
-      body: JSON.stringify({
-        items: cart.map(i => ({ id: i.id, price: i.price, qty: i.qty })),
-        ...manualDiscountFields()
-      })
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      if (row) row.style.display = 'none';
-      if (data && data.error) notify(data.error, "error");
-      return;
-    }
-    totalNode.textContent = fmt(data.total);
-    if (row) {
-      const has = Number(data.discount) > 0;
-      row.style.display = has ? '' : 'none';
-      document.getElementById('cart-discount-amount').textContent = Number(data.discount).toFixed(0);
-      document.getElementById('cart-discount-note').textContent = data.note || '';
-    }
-    if (window.updateChange) window.updateChange();
-  } catch (e) { /* нет связи с сервером — остаётся сумма без скидки */ }
+  if (window.updateChange) window.updateChange();
 }
 
 function addToCart(id, name, price) {
@@ -102,7 +57,6 @@ function removeItem(id) {
 }
 function clearCart() {
   cart = [];
-  ['manual-percent', 'manual-pin'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   renderCart();
 }
 
@@ -157,7 +111,6 @@ async function _checkoutInner() {
     items: cart.map(i => ({ id: i.id, name: i.name, price: i.price, qty: i.qty })),
     note,
     order_type: orderType,
-    ...manualDiscountFields()
   };
 
   const res = await fetch('/orders/submit/', {
@@ -169,7 +122,6 @@ async function _checkoutInner() {
     body: JSON.stringify(payload)
   });
 
-  if (res.status === 403) return notify('Неверный PIN администратора для скидки', "error");
   if (!res.ok) return notify('Ошибка оформления заказа', "error");
   const data = await res.json();
 

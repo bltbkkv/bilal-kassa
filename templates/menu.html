@@ -494,18 +494,7 @@ html, body {
         <h2>Корзина</h2>
         <ul id="cart-items"></ul>
 
-        <div id="cart-discount" style="display:none; color:#2e7d32; font-weight:600; margin-top:6px;">
-          Скидка: −<span id="cart-discount-amount">0</span> сом <small id="cart-discount-note" style="font-weight:400"></small>
-        </div>
         <div class="cart-total">Итого: <span id="cart-total">0</span> сом</div>
-
-        <details style="margin:8px 0;">
-          <summary style="cursor:pointer;">Скидка вручную (админ)</summary>
-          <div style="display:flex; gap:6px; margin-top:6px;">
-            <input id="manual-percent" type="number" inputmode="numeric" min="0" max="100" placeholder="% скидки" style="width:50%;" oninput="scheduleDiscountRefresh()">
-            <input id="manual-pin" type="password" inputmode="numeric" placeholder="PIN админа" style="width:50%;" oninput="scheduleDiscountRefresh()">
-          </div>
-        </details>
 
         <div class="cash-box">
           <label for="cashGiven">Получено от клиента:</label>

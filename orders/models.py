@@ -184,11 +184,6 @@ class Order(models.Model):
         default='here',
         db_column="order_type"
     )
-    # Скидки. total хранит сумму УЖЕ со скидкой (так отчёты по выручке остаются верными).
-    discount = models.DecimalField(max_digits=10, decimal_places=2, default=0, verbose_name="Скидка, сом")
-    manual_discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0, verbose_name="Ручная скидка, %")
-    discount_note = models.CharField(max_length=200, blank=True, default="", verbose_name="Причина скидки")
-
     # ФПО: способ оплаты (попадает в фискальный чек) и факт возврата.
     PAYMENT_CHOICES = [('cash', 'Наличные'), ('card', 'Карта')]
     payment_method = models.CharField(max_length=10, choices=PAYMENT_CHOICES, default='cash', verbose_name="Оплата")
@@ -337,40 +332,6 @@ class CategoryOrder(models.Model):
         return f"{self.name} ({self.order})"
 
 
-class Promotion(models.Model):
-    """Акция/день скидок. Применяется кассой автоматически.
-    Пустые поля = «без ограничения»: нет категории и блюда — на всё меню;
-    нет дней недели — каждый день; нет дат — бессрочно."""
-    name = models.CharField(max_length=100, verbose_name="Название (попадёт в чек)")
-    percent = models.DecimalField(max_digits=5, decimal_places=2, verbose_name="Скидка, %")
-    category = models.CharField(max_length=50, blank=True, default="", verbose_name="Категория (пусто = всё меню)")
-    product = models.ForeignKey(Product, null=True, blank=True, on_delete=models.CASCADE, verbose_name="Только это блюдо")
-    weekdays = models.CharField(
-        max_length=20, blank=True, default="",
-        verbose_name="Дни недели", help_text="Цифры через запятую: 0=пн, 1=вт, 2=ср, 3=чт, 4=пт, 5=сб, 6=вс. Пусто = каждый день",
-    )
-    date_from = models.DateField(null=True, blank=True, verbose_name="С даты")
-    date_to = models.DateField(null=True, blank=True, verbose_name="По дату")
-    is_active = models.BooleanField(default=True, verbose_name="Включена")
-
-    class Meta:
-        db_table = "promotions"
-        verbose_name = "Акция"
-        verbose_name_plural = "Акции и дни скидок"
-
-    def __str__(self):
-        return f"{self.name} −{self.percent}%"
-
-    def clean(self):
-        if self.percent is None or not (0 < self.percent <= 100):
-            raise ValidationError("Скидка должна быть от 0 до 100 процентов")
-        if self.weekdays:
-            parts = [p.strip() for p in self.weekdays.split(",") if p.strip()]
-            if not parts or any(not p.isdigit() or int(p) > 6 for p in parts):
-                raise ValidationError("Дни недели: цифры 0–6 через запятую")
-            self.weekdays = ",".join(parts)
-
-
 class FiscalReceipt(models.Model):
     """Фискальный чек ФПО: продажа (приход) или возврат прихода.
 
@@ -404,8 +365,6 @@ class FiscalReceipt(models.Model):
     created_at = models.DateTimeField(default=get_true_now_utc, verbose_name="Время чека")
     cashier = models.ForeignKey(Employee, null=True, blank=True, on_delete=models.SET_NULL, verbose_name="Кассир")
 
-    subtotal = models.DecimalField(max_digits=12, decimal_places=2, default=0)
-    discount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
     # Налоги (суммы включены в total). Ставки берутся из настроек на момент чека.

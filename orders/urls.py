@@ -20,8 +20,6 @@ urlpatterns = [
 
     # оформление заказа
     path('orders/submit/', views.submit_order, name='submit_order'),
-    path('orders/discount-preview/', views.discount_preview, name='discount_preview'),
-    path('orders/<int:order_id>/discount/', views.set_manual_discount, name='set_manual_discount'),
 
     # список заказов
     path('orders/', views.orders_list, name='orders_list'),
