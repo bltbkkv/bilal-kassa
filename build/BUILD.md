@@ -2,7 +2,7 @@
 
 Касса собирается в автономное приложение: внутрь кладётся отдельный Python
 (встраиваемый), поэтому на самих моноблоках ставить Python не нужно. Результат —
-`BilalKassaSetup.exe`, который ставит кассу, создаёт ярлыки и (по желанию)
+`BilalPOSSetup.exe`, который ставит кассу, создаёт ярлыки и (по желанию)
 автозапуск, и открывает её в Chrome-киоске.
 
 ## Что нужно на сборочной машине (один раз)
@@ -30,18 +30,18 @@
    статику. Результат — `build\dist` (папки `runtime` и `app`).
 
 3. **Собрать установщик.** Откройте `build\installer.iss` в Inno Setup →
-   **Compile**. Получится `build\Output\BilalKassaSetup.exe`.
+   **Compile**. Получится `build\Output\BilalPOSSetup.exe`.
 
-4. **Установка на кассу.** Запустите `BilalKassaSetup.exe` на моноблоке. Касса
-   встанет в `C:\BilalKassa`, данные (база, фото, ключ) — в `C:\BilalKassa\data`.
-   Ярлык «Bilal Kassa» запускает сервер и открывает киоск.
+4. **Установка на кассу.** Запустите `BilalPOSSetup.exe` на моноблоке. Касса
+   встанет в `C:\BilalPOS`, данные (база, фото, ключ) — в `C:\BilalPOS\data`.
+   Ярлык «BilalPOS» запускает сервер и открывает киоск.
 
 ## После установки
 
 - Админка: `http://127.0.0.1:8000/admin/` — создайте суперпользователя один раз.
-  Из `C:\BilalKassa\app` выполнить (в cmd):
+  Из `C:\BilalPOS\app` выполнить (в cmd):
   ```bat
-  set BILAL_DATA_DIR=C:\BilalKassa\data
+  set BILAL_DATA_DIR=C:\BilalPOS\data
   ..\runtime\python.exe manage.py createsuperuser
   ```
 - Меню кассы: `http://127.0.0.1:8000/menu/` (открывается ярлыком автоматически).

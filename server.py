@@ -30,7 +30,7 @@ def main():
 
     from waitress import serve
     from config.wsgi import application
-    print(f"Bilal Kassa запущена: http://{HOST}:{PORT}/menu/")
+    print(f"BilalPOS запущена: http://{HOST}:{PORT}/menu/")
     serve(application, host=HOST, port=PORT, threads=8)
 
 

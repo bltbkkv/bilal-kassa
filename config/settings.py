@@ -117,7 +117,7 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Папка для данных, в которую программа ПИШЕТ (база). По умолчанию — папка
 # проекта (удобно для разработки). В установленной на кассу версии задайте
 # BILAL_DATA_DIR в записываемое место (например, саму папку установки или
-# %PROGRAMDATA%\BilalKassa) — тогда база не будет упираться в права Program Files.
+# %PROGRAMDATA%\BilalPOS) — тогда база не будет упираться в права Program Files.
 DATA_DIR = Path(os.environ.get("BILAL_DATA_DIR", str(BASE_DIR)))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 

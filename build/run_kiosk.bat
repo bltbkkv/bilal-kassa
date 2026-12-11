@@ -1,6 +1,6 @@
 @echo off
 rem ==========================================================================
-rem  Запуск кассы Bilal Kassa: поднимает сервер (waitress) и открывает Chrome
+rem  Запуск кассы BilalPOS: поднимает сервер (waitress) и открывает Chrome
 rem  в режиме киоска. Кладётся в папку app установленной кассы. Данные (база,
 rem  фото, ключ) пишутся в соседнюю папку ..\data — она доступна на запись.
 rem ==========================================================================
@@ -23,7 +23,7 @@ rem --- запускаем сервер, если порт 8000 ещё не сл
 powershell -NoProfile -Command "try{(New-Object Net.Sockets.TcpClient).Connect('127.0.0.1',8000);exit 0}catch{exit 1}" >nul 2>&1
 if errorlevel 1 (
     echo Запускаю сервер кассы...
-    start "Bilal Kassa server" /min "%RT%\python.exe" "%APPDIR%server.py"
+    start "BilalPOS server" /min "%RT%\python.exe" "%APPDIR%server.py"
 ) else (
     echo Сервер уже работает.
 )
