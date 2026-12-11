@@ -1,24 +1,26 @@
-# Зависимости кассы (рантайм). Специально МИНИМАЛЬНЫЕ — так программа быстро
-# стартует и собирается в .exe. Тяжёлый ML-стек для озвучки (torch/NeMo/vosk и
-# т.п.) убран: озвучка теперь играет готовые WAV (см. orders/sound.py и README).
+# Bilal Kassa runtime dependencies. Kept minimal on purpose so the app starts
+# fast and builds into an .exe. The heavy TTS/ML stack is gone: voice now plays
+# ready-made WAV files (see orders/sound.py and README).
+# NOTE: comments here are ASCII only on purpose. A requirements file with
+# Cyrillic comments can crash pip on Windows (cp1251): UnicodeDecodeError 0x98.
 
-# ===== Django и API =====
+# Django + API
 Django==5.1.3
 djangorestframework==3.15.2
 
-# ===== Веб-сервер кассы + отдача статики (вместо runserver --insecure) =====
+# Web server + static files (instead of runserver --insecure)
 waitress==3.0.2
 whitenoise==6.8.2
 
-# ===== Конфиг / дата / часовой пояс =====
+# Config / dates / timezone
 python-decouple==3.8
 dateparser==1.2.0
 pytz==2024.2
 tzdata==2024.2
 
-# ===== Озвучка номеров (воспроизведение готовых WAV) =====
+# Order number voice (plays ready-made WAV)
 numpy==1.26.4
 sounddevice==0.4.7
 
-# ===== Печать чеков на Windows =====
+# Receipt printing on Windows
 pywin32==311

@@ -1,5 +1,5 @@
-# ТОЛЬКО для одноразовой генерации озвучки скриптом tools/build_voice.py,
-# и только если рядом нет готового tts_cache/ (тогда звук синтезируется Silero).
-# В саму кассу эти пакеты ставить НЕ нужно.
+# Only for the one-time voice generation (tools/build_voice.py) via Silero,
+# and only if there is no ready tts_cache/ nearby. Do NOT install on the kassa.
+# NOTE: ASCII-only comments on purpose (Cyrillic here can crash pip on Windows).
 torch==2.2.2
 numpy==1.26.4
