@@ -21,6 +21,9 @@ urlpatterns = [
     # оформление заказа
     path('orders/submit/', views.submit_order, name='submit_order'),
 
+    # мастер первого запуска
+    path('setup/', views.setup_view, name='setup'),
+
     # список заказов
     path('orders/', views.orders_list, name='orders_list'),
 

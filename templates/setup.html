@@ -1,0 +1,114 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Настройка кассы — Bilal</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', sans-serif;
+      background: #1e1e1e; color: #f0f0f0;
+      min-height: 100vh; padding: 24px 16px;
+    }
+    .wrap { max-width: 720px; margin: 0 auto; }
+    .head { text-align: center; margin-bottom: 20px; }
+    .head h1 { font-size: 26px; }
+    .head p { color: #9a9a9a; margin-top: 6px; font-size: 15px; }
+    .errors {
+      background: #3a1f22; border: 1px solid #dc3545; color: #ff9a9a;
+      border-radius: 10px; padding: 14px 16px; margin-bottom: 18px;
+    }
+    .errors ul { margin: 0; padding-left: 18px; }
+    .card {
+      background: #252525; border: 1px solid #3a3a3a; border-radius: 14px;
+      padding: 18px 20px; margin-bottom: 16px;
+    }
+    .card h2 { font-size: 18px; color: #ffc107; margin-bottom: 14px; }
+    .field { margin-bottom: 14px; }
+    .field:last-child { margin-bottom: 0; }
+    .field label { display: block; font-size: 14px; color: #cfcfcf; margin-bottom: 6px; }
+    .field label .req { color: #ff6b6b; margin-left: 4px; }
+    .field input, .field select {
+      width: 100%; font-size: 17px; padding: 12px 14px;
+      border: 1px solid #444; border-radius: 9px; background: #1b1b1b; color: #fff;
+    }
+    .field input:focus, .field select:focus { outline: none; border-color: #007bff; }
+    .admin-card { border-color: #0a7d32; }
+    .admin-card h2 { color: #4cff7e; }
+    .actions { margin-top: 8px; }
+    .btn-finish {
+      width: 100%; background: #28a745; color: #fff; border: none;
+      border-radius: 12px; padding: 18px; font-size: 20px; font-weight: 700; cursor: pointer;
+    }
+    .btn-finish:active { opacity: .85; }
+    .hint { color: #8a8a8a; font-size: 13px; margin-top: 10px; text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="head">
+      <h1>Настройка кассы</h1>
+      <p>Первый запуск — заполните реквизиты. Потом их можно изменить в админке.</p>
+    </div>
+
+    {% if errors %}
+      <div class="errors">
+        <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+      </div>
+    {% endif %}
+
+    <form method="post" action="">
+      {% csrf_token %}
+
+      {% for title, rows in sections %}
+        <div class="card">
+          <h2>{{ title }}</h2>
+          {% for key, label, value, ftype, required in rows %}
+            <div class="field">
+              <label for="f_{{ key }}">{{ label }}{% if required %}<span class="req">*</span>{% endif %}</label>
+              {% if ftype == 'bool' %}
+                <select id="f_{{ key }}" name="{{ key }}">
+                  <option value="0" {% if value != '1' %}selected{% endif %}>Нет</option>
+                  <option value="1" {% if value == '1' %}selected{% endif %}>Да</option>
+                </select>
+              {% elif ftype == 'number' %}
+                <input id="f_{{ key }}" name="{{ key }}" type="number" step="any" inputmode="decimal"
+                       value="{{ value }}" {% if required %}required{% endif %}>
+              {% elif ftype == 'password' %}
+                <input id="f_{{ key }}" name="{{ key }}" type="password" autocomplete="new-password"
+                       value="{{ value }}">
+              {% else %}
+                <input id="f_{{ key }}" name="{{ key }}" type="text"
+                       value="{{ value }}" {% if required %}required{% endif %}>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endfor %}
+
+      <div class="card admin-card">
+        <h2>Администратор</h2>
+        <p style="color:#9a9a9a;font-size:13px;margin:-6px 0 12px;">
+          Этим PIN подтверждаются Z-отчёт, возврат, внесение и изъятие наличных.
+        </p>
+        <div class="field">
+          <label for="admin_name">Имя администратора<span class="req">*</span></label>
+          <input id="admin_name" name="admin_name" type="text" value="{{ admin_name }}" required>
+        </div>
+        <div class="field">
+          <label for="admin_pin">PIN администратора (только цифры)<span class="req">*</span></label>
+          <input id="admin_pin" name="admin_pin" type="password" inputmode="numeric"
+                 autocomplete="new-password" value="{{ admin_pin }}" required>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button type="submit" class="btn-finish">Завершить настройку</button>
+        <div class="hint">Поля со знаком <span style="color:#ff6b6b">*</span> обязательны. РНМ и ОФД можно оставить пустыми до регистрации ККМ.</div>
+      </div>
+    </form>
+  </div>
+</body>
+</html>

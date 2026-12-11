@@ -313,8 +313,13 @@ def print_receipt_view(request, order_id):
             pdc.TextOut(x + indent, y, line)
             y += line_height
 
-        # Заголовок
-        write("Bilal Fried Chicken POS")
+        # Заголовок — наименование организации из настроек (с запасным вариантом)
+        from .models import get_setting as _gs
+        _org = _gs("org_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+        _inn = _gs("org_inn", "")
+        write(_org)
+        if _inn:
+            write(f"ИНН: {_inn}")
         write(f"Заказ №{order.id}")
         write(f"Кассир: {order.employee.name if order.employee else '-'}")
         write(f"Дата: {order.order_time.strftime('%d.%m.%Y %H:%M')}")
@@ -2689,9 +2694,14 @@ def print_report(title, lines, printer=REPORT_PRINTER):
             font = win32ui.CreateFont({"name": "Consolas", "height": 26, "weight": 600})
 
             x, y, lh = 10, 10, 30
+            from .models import get_setting as _gs
+            _org = _gs("org_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+            _inn = _gs("org_inn", "")
             pdc.SelectObject(font_head)
-            pdc.TextOut(x, y, "Bilal Fried Chicken"); y += 40
+            pdc.TextOut(x, y, _org); y += 40
             pdc.SelectObject(font)
+            if _inn:
+                pdc.TextOut(x, y, f"ИНН: {_inn}"); y += lh
             pdc.TextOut(x, y, now); y += lh
 
             for ln in lines:
@@ -2713,3 +2723,93 @@ def edit_order(request, order_id):
     order = get_object_or_404(Order, id=order_id)
     items = order.items.filter(cancelled=False, quantity__gt=0).select_related('product')
     return render(request, 'edit_order.html', {'order': order, 'items': items})
+
+
+# ========================= МАСТЕР ПЕРВОГО ЗАПУСКА =========================
+from .models import SETUP_FIELDS, SETUP_REQUIRED, is_setup_done, get_config, set_setting
+
+# Раскладка мастера: секции и тип поля (для подсказок/валидации на фронте).
+SETUP_LAYOUT = [
+    ("Организация", [("org_name", "text"), ("org_inn", "text"), ("tax_mode", "text")]),
+    ("Торговая точка", [("point_name", "text"), ("point_address", "text")]),
+    ("ККМ / касса", [("kkm_reg_number", "text"), ("kkm_serial", "text"), ("kassa_number", "number")]),
+    ("Налоги", [("is_vat_payer", "bool"), ("vat_rate", "number"), ("sales_tax_rate", "number")]),
+    ("Принтеры", [("printer_cash", "text"), ("printer_kitchen", "text")]),
+    ("Связь с ГНС/ОФД (можно позже)", [("ofd_url", "text"), ("ofd_key", "password")]),
+]
+
+
+def _setup_sections(values):
+    """Готовит секции для шаблона: [(заголовок, [(key,label,value,type,required)])]."""
+    labels = {k: v[0] for k, v in SETUP_FIELDS.items()}
+    out = []
+    for title, items in SETUP_LAYOUT:
+        rows = []
+        for key, ftype in items:
+            rows.append((key, labels.get(key, key), values.get(key, ''), ftype, key in SETUP_REQUIRED))
+        out.append((title, rows))
+    return out
+
+
+def setup_view(request):
+    """Мастер первичной настройки кассы. Показывается, пока не выставлен
+    setup_done=1. Собирает реквизиты организации/точки/ККМ, создаёт
+    администратора (PIN) и открывает кассу."""
+    from django.shortcuts import redirect
+
+    # Уже настроено — второй раз не пускаем (правка — через админку).
+    if is_setup_done():
+        return redirect('/menu/')
+
+    labels = {k: v[0] for k, v in SETUP_FIELDS.items()}
+
+    if request.method == 'POST':
+        values = {}
+        for key in SETUP_FIELDS:
+            if key == 'setup_done':
+                continue
+            values[key] = (request.POST.get(key) or '').strip()
+
+        admin_name = (request.POST.get('admin_name') or '').strip()
+        admin_pin = (request.POST.get('admin_pin') or '').strip()
+
+        errors = []
+        for key in SETUP_REQUIRED:
+            if not values.get(key):
+                errors.append(f"Заполните поле «{labels[key]}»")
+        if not admin_name:
+            errors.append("Укажите имя администратора")
+        if not admin_pin or not admin_pin.isdigit():
+            errors.append("PIN администратора должен состоять из цифр")
+        elif Employee.objects.filter(pin=admin_pin).exclude(role__iexact='админ').exists():
+            errors.append("Такой PIN уже занят другим сотрудником")
+
+        if errors:
+            ctx = {
+                'sections': _setup_sections(values),
+                'admin_name': admin_name, 'admin_pin': admin_pin,
+                'errors': errors,
+            }
+            return render(request, 'setup.html', ctx)
+
+        # Сохраняем реквизиты
+        for key, val in values.items():
+            set_setting(key, val)
+
+        # Создаём/обновляем администратора
+        emp = Employee.objects.filter(pin=admin_pin, role__iexact='админ').first()
+        if emp:
+            emp.name = admin_name
+            emp.save()
+        else:
+            Employee.objects.create(name=admin_name, pin=admin_pin, role='админ')
+
+        set_setting('setup_done', '1')
+        return redirect('/menu/')
+
+    # GET — показываем форму с текущими значениями/дефолтами
+    ctx = {
+        'sections': _setup_sections(get_config()),
+        'admin_name': '', 'admin_pin': '', 'errors': [],
+    }
+    return render(request, 'setup.html', ctx)

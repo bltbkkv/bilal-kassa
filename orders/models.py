@@ -472,4 +472,54 @@ def get_setting(key, default=""):
 
 
 def set_setting(key, value):
-    Setting.objects.update_or_create(key=key, defaults={"value": value})
+    Setting.objects.update_or_create(key=key, defaults={"value": "" if value is None else str(value)})
+
+
+# ─────────────────────────────────────────────────────────────────────────
+# Реквизиты кассы для мастера первого запуска.
+# Ключ -> (человекочитаемая подпись, значение по умолчанию).
+# Эти же ключи подхватывает админка (orders/admin.py SETTING_LABELS).
+# ─────────────────────────────────────────────────────────────────────────
+SETUP_FIELDS = {
+    # Организация
+    "org_name":        ("Наименование организации", ""),
+    "org_inn":         ("ИНН организации", ""),
+    "tax_mode":        ("Режим налогообложения", ""),
+    # Торговая точка
+    "point_name":      ("Название точки", ""),
+    "point_address":   ("Адрес точки", ""),
+    # ККМ / касса
+    "kkm_reg_number":  ("Регистрационный номер ККМ (РНМ)", ""),
+    "kkm_serial":      ("Заводской номер ККМ", ""),
+    "kassa_number":    ("Номер кассы", "1"),
+    # Налоги
+    "is_vat_payer":    ("Плательщик НДС", "0"),
+    "vat_rate":        ("Ставка НДС, %", "12"),
+    "sales_tax_rate":  ("Налог с продаж, %", "0"),
+    # Принтеры
+    "printer_cash":    ("Кассовый принтер", "XP-80"),
+    "printer_kitchen": ("Кухонный принтер", "XP-80C (copy 1)"),
+    # Связь с ГНС/ОФД (заполняется после регистрации ККМ)
+    "ofd_url":         ("Адрес ОФД/ГНС (API)", ""),
+    "ofd_key":         ("Ключ/токен ОФД", ""),
+    # Служебное
+    "setup_done":      ("Первичная настройка завершена", "0"),
+}
+
+# Поля, без которых мастер нельзя завершить.
+SETUP_REQUIRED = ("org_name", "org_inn", "point_address")
+
+
+def is_setup_done():
+    """True, если первичная настройка кассы завершена."""
+    try:
+        return get_setting("setup_done", "0") == "1"
+    except Exception:
+        # Таблицы ещё нет (до миграций) — считаем, что не настроено, но
+        # вызывающий код (middleware) сам не должен падать.
+        return False
+
+
+def get_config():
+    """Все реквизиты кассы одним словарём (ключ -> значение с учётом дефолтов)."""
+    return {k: get_setting(k, default) for k, (label, default) in SETUP_FIELDS.items()}

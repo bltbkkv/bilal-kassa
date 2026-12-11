@@ -183,7 +183,9 @@ class ShiftAdmin(admin.ModelAdmin):
 from .models import Setting
 
 # Понятные названия ключей для отображения в админке.
+from .models import SETUP_FIELDS as _SETUP_FIELDS
 SETTING_LABELS = {"report_password": "Пароль для входа в отчёты"}
+SETTING_LABELS.update({k: v[0] for k, v in _SETUP_FIELDS.items()})
 
 
 @admin.register(Setting)
