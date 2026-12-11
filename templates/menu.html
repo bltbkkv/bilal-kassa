@@ -575,8 +575,12 @@ if (val === "9999") {
       return;
     }
 
-    // PIN для входа кассира
-    fetch(`/employee/get-id/?pin=${encodeURIComponent(val)}`)
+    // PIN для входа кассира (в теле POST, не в URL)
+    fetch('/employee/get-id/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pin: val })
+      })
       .then(res => res.json())
       .then(data => {
         if (data.id) {

@@ -34,7 +34,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 
 # SECURITY WARNING: keep the secret key used in production secret!
 # Ключ берётся из .env (BILAL_SECRET_KEY). На кассе задайте свой — см. .env.example.
-SECRET_KEY = config("BILAL_SECRET_KEY", default="dev-insecure-change-me-in-.env")
+_INSECURE_KEY = "dev-insecure-change-me-in-.env"
+SECRET_KEY = config("BILAL_SECRET_KEY", default=_INSECURE_KEY)
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # На кассе DEBUG должен быть ВЫКЛЮЧЕН: при DEBUG=True Django держит в памяти
@@ -43,8 +44,19 @@ SECRET_KEY = config("BILAL_SECRET_KEY", default="dev-insecure-change-me-in-.env"
 # переменной окружения BILAL_DEBUG=1 (set BILAL_DEBUG=1 перед python manage.py).
 DEBUG = os.environ.get("BILAL_DEBUG") == "1"
 
-#ALLOWED_HOSTS = ['192.168.0.111', 'localhost', '127.0.0.1']
-ALLOWED_HOSTS = ['*']
+# На проде (DEBUG выключен) нельзя работать с дефолтным секретным ключом —
+# громко предупреждаем. Задайте BILAL_SECRET_KEY в .env (см. .env.example).
+if not DEBUG and SECRET_KEY == _INSECURE_KEY:
+    import warnings
+    warnings.warn(
+        "BILAL_SECRET_KEY не задан — используется небезопасный ключ по умолчанию! "
+        "Создайте свой в .env: BILAL_SECRET_KEY=<длинная случайная строка>.",
+        stacklevel=2,
+    )
+    print("[security] ВНИМАНИЕ: BILAL_SECRET_KEY не задан, используется дефолтный ключ. "
+          "Задайте свой в .env!")
+
+ALLOWED_HOSTS = ['192.168.0.111', 'localhost', '127.0.0.1']
 
 
 

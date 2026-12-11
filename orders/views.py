@@ -157,6 +157,22 @@ def admin_pin_required(view):
     return _wrapped
 
 
+def require_cashier(view):
+    """Пускает только залогиненного кассира (есть session['employee_id']).
+    Без входа — 403. Для изменяющих операций кассы."""
+    @_functools.wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        emp = Employee.objects.filter(id=request.session.get("employee_id")).first()
+        if not emp:
+            return JsonResponse(
+                {"ok": False, "need_login": True, "error": "Требуется вход кассира"},
+                status=403,
+            )
+        request.cashier = emp
+        return view(request, *args, **kwargs)
+    return _wrapped
+
+
 @csrf_exempt
 @require_POST
 def submit_order(request):
@@ -266,6 +282,7 @@ def submit_order(request):
     })
 
 @csrf_exempt
+@require_cashier
 def mark_order_ready(request, order_id):
     """
     Переводим заказ в статус 'Готово'
@@ -344,12 +361,21 @@ def print_receipt_view(request, order_id):
     return JsonResponse({'ok': True, 'order_id': order.id, 'status': order.status})
 
 
+@csrf_exempt
+@require_POST
 def get_employee_id(request):
     ip = request.META.get('REMOTE_ADDR', '?')
     if _pin_blocked(ip):
         return JsonResponse({'error': 'Слишком много попыток. Подождите полминуты.'}, status=429)
 
-    pin = (request.GET.get('pin') or '').strip()
+    # PIN принимаем только из тела POST (раньше был в URL — попадал в логи/историю).
+    pin = ''
+    if request.body:
+        try:
+            pin = (json.loads(request.body.decode('utf-8')) or {}).get('pin') or ''
+        except Exception:
+            pin = ''
+    pin = (pin or request.POST.get('pin') or '').strip()
     # .filter().first() вместо .get(): если у двух сотрудников случайно одинаковый
     # PIN, раньше был вылет 500, теперь просто входит первый.
     employee = Employee.objects.filter(pin=pin).first() if pin else None
@@ -1004,6 +1030,7 @@ from django.utils import timezone
 from .models import Order, OrderItem, Employee
 
 
+@require_cashier
 def cancel_order(request, order_id):
     order = get_object_or_404(Order, id=order_id)
     order.cancelled = True
@@ -1073,6 +1100,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from .models import OrderItem, Employee
 
+@require_cashier
 def cancel_order_item(request, item_id):
     item = get_object_or_404(OrderItem, id=item_id)
     item.cancelled = True
@@ -1088,6 +1116,7 @@ def cancel_order_item(request, item_id):
     return JsonResponse({"ok": True, "item_cancelled": True})
 
 
+@require_cashier
 def toggle_paid(request, order_id):
     try:
         order = Order.objects.get(id=order_id)
@@ -2291,6 +2320,7 @@ from django.http import JsonResponse
 from .models import Order
 
 @csrf_exempt
+@require_cashier
 def mark_delivery(request, order_id):
     if request.method == "POST":
         try:
