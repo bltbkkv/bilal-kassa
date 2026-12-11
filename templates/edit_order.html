@@ -9,8 +9,8 @@
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
     html, body {
-      width: 1024px;
-      height: 768px;
+      width: 100%;
+      height: 100vh;
       overflow: hidden;
       font-family: 'Segoe UI', sans-serif;
       background: #1e1e1e;
@@ -46,7 +46,7 @@
 
     /* ── ОСНОВНОЙ КОНТЕНТ ── */
     .content {
-      height: calc(768px - 60px);
+      height: calc(100vh - 60px);
       display: flex;
     }
 
@@ -203,6 +203,8 @@
       {% if order.returned %}
         <div class="returned-note">↩ По этому заказу уже оформлен возврат</div>
       {% else %}
+        <button class="btn btn-green"
+                onclick="openPaymentModal({{ order.id }}, '{{ order.total }}')">✅ Готово</button>
         <button class="btn btn-danger"
                 onclick="refundOrder({{ order.id }})">🔄 Возврат</button>
         <button class="btn btn-warning"
@@ -214,6 +216,59 @@
 </div><!-- /content -->
 
 <div id="notify" class="notify"></div>
+
+<!-- ══ МОДАЛКА ПОДТВЕРЖДЕНИЯ ══ -->
+<div id="payment-modal" style="
+  display:none; position:fixed; inset:0;
+  background:rgba(0,0,0,.72);
+  z-index:9000;
+  justify-content:center; align-items:center;
+">
+  <div style="
+    background:#111; width:360px; border-radius:14px;
+    padding:24px; color:#fff; text-align:center;
+  ">
+    <h2 style="margin:0 0 12px;font-size:22px">Подтверждение</h2>
+    <p style="margin:6px 0;font-size:18px">
+      Итого: <strong><span id="payment-total">0</span> сом</strong>
+    </p>
+
+    <input id="payment-display" type="text" readonly placeholder="Сумма от клиента"
+      style="width:100%;font-size:28px;padding:10px;margin:12px 0;
+             text-align:center;border:none;border-radius:8px;
+             background:#222;color:#fff;" />
+
+    <p style="font-size:18px;font-weight:bold">
+      Сдача: <span id="payment-change" style="color:#4cff7e">0.00</span> сом
+    </p>
+
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">
+      <button onclick="pressPayKey('1')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">1</button>
+      <button onclick="pressPayKey('2')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">2</button>
+      <button onclick="pressPayKey('3')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">3</button>
+      <button onclick="pressPayKey('4')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">4</button>
+      <button onclick="pressPayKey('5')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">5</button>
+      <button onclick="pressPayKey('6')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">6</button>
+      <button onclick="pressPayKey('7')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">7</button>
+      <button onclick="pressPayKey('8')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">8</button>
+      <button onclick="pressPayKey('9')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">9</button>
+      <button onclick="pressPayKey('000')" style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">000</button>
+      <button onclick="pressPayKey('0')"   style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">0</button>
+      <button onclick="backspacePay()"     style="font-size:22px;padding:16px;background:#333;color:#fff;border:none;border-radius:8px;cursor:pointer">←</button>
+    </div>
+
+    <div style="display:flex;gap:10px;margin-top:14px">
+      <button id="btn-paid" onclick="confirmPayment()"
+        style="flex:1;padding:16px;font-size:18px;border-radius:10px;
+               border:none;cursor:pointer;font-weight:bold;
+               background:#0a0;color:#fff">✅ Оплачено</button>
+      <button onclick="closePaymentModal()"
+        style="flex:1;padding:16px;font-size:18px;border-radius:10px;
+               border:none;cursor:pointer;font-weight:bold;
+               background:#a00;color:#fff">❌ Отмена</button>
+    </div>
+  </div>
+</div>
 
 <script>
 /* ═══════════════ CSRF ═══════════════ */
@@ -240,6 +295,77 @@ function notify(msg, type) {
 /* ═══════════════ НАЗАД ═══════════════ */
 function goBack() {
   window.location.href = '/orders/';
+}
+
+/* ═══════════════ МОДАЛКА ОПЛАТЫ / ЗАКРЫТИЕ ЗАКАЗА ═══════════════ */
+var currentOrderId    = null;
+var currentOrderTotal = 0;
+
+function openPaymentModal(orderId, total) {
+  currentOrderId    = orderId;
+  currentOrderTotal = parseFloat(total) || 0;
+  document.getElementById('payment-total').textContent  = total;
+  document.getElementById('payment-display').value      = '';
+  document.getElementById('payment-change').textContent = '0.00';
+  document.getElementById('payment-change').style.color = '#4cff7e';
+  document.getElementById('payment-modal').style.display = 'flex';
+}
+
+function closePaymentModal() {
+  document.getElementById('payment-modal').style.display = 'none';
+}
+
+document.addEventListener('DOMContentLoaded', function() {
+  var m = document.getElementById('payment-modal');
+  if (m) m.addEventListener('click', function(e){ if (e.target === this) closePaymentModal(); });
+});
+
+function pressPayKey(val) {
+  var d = document.getElementById('payment-display');
+  if (d.value.length >= 8) return;
+  d.value += val;
+  updatePaymentChange();
+}
+
+function backspacePay() {
+  var d = document.getElementById('payment-display');
+  d.value = d.value.slice(0, -1);
+  updatePaymentChange();
+}
+
+function updatePaymentChange() {
+  var cash   = parseFloat(document.getElementById('payment-display').value) || 0;
+  var change = cash - currentOrderTotal;
+  var span   = document.getElementById('payment-change');
+  span.textContent = change.toFixed(2);
+  span.style.color = change >= 0 ? '#4cff7e' : '#ff4d4d';
+}
+
+async function confirmPayment() {
+  if (!currentOrderId) return;
+  var btn = document.getElementById('btn-paid');
+  btn.disabled = true;
+  btn.textContent = '⏳...';
+  try {
+    var resp = await fetch('/orders/'+currentOrderId+'/ready/', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-CSRFToken':csrftoken},
+      body:'{}'
+    });
+    var data = await resp.json();
+    if (data.ok) {
+      closePaymentModal();
+      notify('✅ Заказ закрыт', 'success');
+      setTimeout(function(){ window.location.href='/orders/'; }, 800);
+    } else {
+      notify(data.error || 'Ошибка закрытия', 'error');
+    }
+  } catch(e) {
+    notify('Ошибка сети', 'error');
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '✅ Оплачено';
+  }
 }
 
 /* ═══════════════ ВОЗВРАТ ═══════════════ */
