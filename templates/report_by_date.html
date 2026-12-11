@@ -193,7 +193,6 @@
 
       <!-- Кнопка модалки прибыли -->
       <button type="button" onclick="openProfitModal()">Прибыль по товарам</button>
-      <button type="button" onclick="openIngredientsModal()">Остатки ингредиентов</button>
 
 
 
@@ -205,9 +204,6 @@
         <input type="hidden" name="end_time" value="{{ end_time }}">
         <button type="submit">Выдать чек</button>
       </form>
-
-      <!-- Кнопка модалки отмен -->
-      <button type="button" onclick="openCancelModal()">Отмены</button>
     </div>
   </header>
 
@@ -586,49 +582,95 @@ document.addEventListener('DOMContentLoaded', () => {
 </script>
 
 <script>
-  // ----- Кассовые отчёты ФПО (перенесены со страницы «Заказы») -----
-  function fmtReport(r) {
-    return `Смена №${r.shift}${r.cashier ? ' · ' + r.cashier : ''} (${r.status === 'open' ? 'открыта' : 'закрыта'})\n`
-      + `\nПродажи: ${r.sales} сом (нал ${r.sales_cash}, карта ${r.sales_card}), чеков: ${r.sales_count}`
-      + `\nВозвраты: ${r.returns} сом (нал ${r.returns_cash}, карта ${r.returns_card}), шт: ${r.returns_count}`
-      + `\nВнесения: ${r.cash_in}   Изъятия: ${r.cash_out}`
-      + `\nНаличные в кассе: ${r.cash_drawer} сом`
-      + `\nИтого (продажи − возвраты): ${r.net} сом`;
-  }
+  // ----- Кассовые отчёты ФПО: аккуратное окно вместо alert -----
   async function kassaGet(url) {
     const res = await fetch(url);
     return res.json().catch(() => ({}));
   }
+  function _krOverlay() {
+    let o = document.getElementById('kr-overlay');
+    if (o) return o;
+    o = document.createElement('div');
+    o.id = 'kr-overlay';
+    o.style.cssText = 'display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:4000;align-items:center;justify-content:center;padding:16px;';
+    o.innerHTML = '<div style="background:#fff;color:#1b1b1b;width:min(94vw,420px);max-height:86vh;overflow:auto;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.3);font-family:sans-serif;">'
+      + '<div id="kr-head" style="padding:18px 20px;border-radius:16px 16px 0 0;color:#fff;"></div>'
+      + '<div id="kr-body" style="padding:16px 20px;"></div>'
+      + '<div style="padding:0 20px 20px;text-align:right;"><button onclick="closeKassaReport()" style="background:#374151;color:#fff;border:none;border-radius:10px;padding:12px 22px;font-size:16px;cursor:pointer;">Закрыть</button></div>'
+      + '</div>';
+    o.addEventListener('click', function (e) { if (e.target === o) closeKassaReport(); });
+    document.body.appendChild(o);
+    return o;
+  }
+  function closeKassaReport() { const o = document.getElementById('kr-overlay'); if (o) o.style.display = 'none'; }
+  function showKassaModal(title, subtitle, bodyHtml, color) {
+    const o = _krOverlay();
+    o.querySelector('#kr-head').style.background = color || '#2563eb';
+    o.querySelector('#kr-head').innerHTML = '<div style="font-size:22px;font-weight:800;">' + title + '</div>'
+      + (subtitle ? '<div style="font-size:14px;opacity:.9;margin-top:4px;">' + subtitle + '</div>' : '');
+    o.querySelector('#kr-body').innerHTML = bodyHtml;
+    o.style.display = 'flex';
+  }
+  function _row(label, value, o) {
+    o = o || {};
+    const strong = o.strong ? 'font-weight:800;' : '';
+    const labelStyle = o.sub ? 'color:#6b7280;font-size:14px;padding-left:14px;' : 'color:#111;';
+    const size = o.big ? 'font-size:20px;' : 'font-size:16px;';
+    return '<div style="display:flex;justify-content:space-between;gap:12px;padding:7px 0;' + strong + size + '">'
+      + '<span style="' + labelStyle + '">' + label + '</span>'
+      + '<span style="white-space:nowrap;">' + value + '</span></div>';
+  }
+  function _sep() { return '<div style="border-top:1px solid #eee;margin:8px 0;"></div>'; }
+  function reportBody(r) {
+    return _row('Продажи', r.sales + ' сом', {strong:true})
+      + _row('наличные', r.sales_cash + ' сом', {sub:true})
+      + _row('карта', r.sales_card + ' сом', {sub:true})
+      + _row('чеков', r.sales_count, {sub:true})
+      + _sep()
+      + _row('Возвраты', r.returns + ' сом', {strong:true})
+      + _row('наличные', r.returns_cash + ' сом', {sub:true})
+      + _row('карта', r.returns_card + ' сом', {sub:true})
+      + _row('шт', r.returns_count, {sub:true})
+      + _sep()
+      + _row('Внесения', r.cash_in + ' сом')
+      + _row('Изъятия', r.cash_out + ' сом')
+      + _sep()
+      + _row('Наличные в кассе', r.cash_drawer + ' сом', {strong:true})
+      + _row('Итого (продажи − возвраты)', r.net + ' сом', {strong:true, big:true});
+  }
+  function shiftSub(r) {
+    return 'Смена №' + r.shift + (r.cashier ? ' · ' + r.cashier : '')
+      + ' · ' + (r.status === 'open' ? 'открыта' : 'закрыта');
+  }
+  function _err(title, msg, color) {
+    showKassaModal(title, '', '<div style="color:#c0392b;text-align:center;padding:10px 0;font-size:17px;">' + msg + '</div>', color || '#c0392b');
+  }
   async function xReport() {
     const d = await kassaGet('/kassa/x/');
-    if (d.ok) alert('X-ОТЧЁТ (без гашения)\n\n' + fmtReport(d.report));
-    else alert(d.error || 'Ошибка');
+    if (d.ok) showKassaModal('X-отчёт', 'без гашения · ' + shiftSub(d.report), reportBody(d.report), '#2563eb');
+    else _err('X-отчёт', d.error || 'Нет открытой смены');
   }
   async function zReport() {
     if (!confirm('Снять Z-отчёт и закрыть смену? Итоги уйдут в ГНС, смена закроется.')) return;
     const d = await kassaGet('/kassa/z/');
-    if (d.ok) alert('Z-ОТЧЁТ — смена закрыта\n\n' + fmtReport(d.report));
-    else alert(d.error || 'Ошибка');
+    if (d.ok) showKassaModal('Z-отчёт', 'смена закрыта · ' + shiftSub(d.report), reportBody(d.report), '#b45309');
+    else _err('Z-отчёт', d.error || 'Нет открытой смены');
   }
   async function zCopy() {
     const d = await kassaGet('/kassa/z/copy/');
-    if (d.ok) alert('КОПИЯ Z-ОТЧЁТА\n\n' + fmtReport(d.report));
-    else alert(d.error || 'Ошибка');
+    if (d.ok) showKassaModal('Копия Z-отчёта', shiftSub(d.report), reportBody(d.report), '#6b7280');
+    else _err('Копия Z-отчёта', d.error || 'Z-отчётов ещё не было');
   }
-  async function cashOp(url, title) {
+  async function cashOp(url, title, color) {
     const v = prompt(title + ' — сумма (сом):', '');
     if (v === null || v.trim() === '') return;
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: v.trim() })
-    });
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: v.trim() }) });
     const d = await res.json().catch(() => ({}));
-    if (d.ok) alert(title + ' оформлено: ' + d.total + ' сом');
-    else alert(d.error || 'Ошибка');
+    if (d.ok) showKassaModal(title, '', '<div style="font-size:22px;text-align:center;padding:14px 0;">Оформлено: <b>' + d.total + ' сом</b></div>', color);
+    else _err(title, d.error || 'Ошибка');
   }
-  function cashIn() { cashOp('/kassa/cash-in/', 'Внесение'); }
-  function cashOut() { cashOp('/kassa/cash-out/', 'Изъятие'); }
+  function cashIn() { cashOp('/kassa/cash-in/', 'Внесение', '#059669'); }
+  function cashOut() { cashOp('/kassa/cash-out/', 'Изъятие', '#dc2626'); }
 </script>
 
 </body>

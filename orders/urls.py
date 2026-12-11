@@ -24,6 +24,9 @@ urlpatterns = [
     # список заказов
     path('orders/', views.orders_list, name='orders_list'),
 
+    # просмотр содержимого пробитого заказа (только чтение, внутри — возврат)
+    path('orders/<int:order_id>/edit/', views.edit_order, name='edit_order'),
+
     # смена статуса заказа на "Готово"
     path('orders/<int:order_id>/ready/', views.mark_order_ready, name='mark_order_ready'),
 

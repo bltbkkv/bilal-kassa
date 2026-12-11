@@ -1,0 +1,135 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <title>Заказ №{{ order.receipt_number }}</title>
+  <link rel="stylesheet" href="{% static 'style.css' %}">
+  <style>
+    body { font-family: sans-serif; background: #f5f5f5; color: #222; margin: 0; }
+    .topbar { background: #222; color: white; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .topbar .brand { font-size: 22px; font-weight: bold; }
+    .topbar .actions { display: flex; gap: 14px; flex-wrap: wrap; }
+    .btn { cursor: pointer; border: none; padding: 14px 22px; border-radius: 10px; font-size: 18px; }
+    .btn-primary { background: #007bff; color: white; }
+    .btn-secondary { background: #6c757d; color: white; }
+    .btn-danger { background: #dc3545; color: white; }
+    .wrap { max-width: 640px; margin: 24px auto; padding: 0 16px; }
+    .panel { background: white; padding: 24px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
+    .panel h3 { margin: 0 0 4px; font-size: 24px; }
+    .meta { color: #777; font-size: 15px; margin-bottom: 16px; }
+    .item-row { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-bottom: 1px solid #eee; font-size: 19px; }
+    .item-row:last-child { border-bottom: none; }
+    .item-row .qty { color: #666; font-size: 16px; margin: 0 10px; white-space: nowrap; }
+    .item-row .sum { font-weight: 600; white-space: nowrap; }
+    .item-opts { color: #888; font-size: 14px; }
+    .total { font-weight: bold; font-size: 24px; margin-top: 16px; text-align: right; }
+    .return-box { margin-top: 24px; }
+    .btn-return { width: 100%; background: #dc3545; color: white; font-size: 20px; padding: 18px; border-radius: 12px; font-weight: bold; }
+    .paid-tag { display:inline-block; padding:3px 10px; border-radius:20px; font-size:14px; }
+    .paid-yes { background:#e6f4ea; color:#1e7e34; }
+    .paid-no { background:#fdecea; color:#c0392b; }
+    .notify { position: fixed; bottom: 20px; right: 20px; background: #28a745; color: white; padding: 12px 20px; border-radius: 8px; font-size: 16px; opacity: 0; transition: opacity .3s; z-index: 9999; }
+    .notify.show { opacity: 1; }
+    .notify.error { background: #dc3545; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Bilal fried chiken</div>
+    <div class="actions">
+      <button class="btn btn-primary" onclick="reprintReceipt()">🖨️ Чек</button>
+      <button class="btn btn-primary" onclick="callOrder()">📢 Вызов</button>
+      <button class="btn btn-primary" onclick="callOrderEnglish()">English Call</button>
+      <button class="btn btn-secondary" onclick="goBack()">⬅️ Назад</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="panel">
+      <h3>Заказ №{{ order.receipt_number }}</h3>
+      <div class="meta">
+        {% if order.order_type == 'delivery' %}Доставка{% else %}На месте{% endif %}
+        · {% if order.is_paid %}<span class="paid-tag paid-yes">оплачен</span>{% else %}<span class="paid-tag paid-no">не оплачен</span>{% endif %}
+        {% if order.employee %} · кассир: {{ order.employee.name }}{% endif %}
+        {% if order.note %} · {{ order.note }}{% endif %}
+      </div>
+
+      <div id="order-items">
+        {% for it in items %}
+          <div class="item-row">
+            <div>
+              {{ it.product.name }}
+              {% if it.options %}<div class="item-opts">{{ it.options|join:", " }}</div>{% endif %}
+            </div>
+            <div style="display:flex; align-items:baseline;">
+              <span class="qty">× {{ it.quantity }}</span>
+              <span class="sum">{{ it.line_total }} сом</span>
+            </div>
+          </div>
+        {% empty %}
+          <div class="item-row"><div>В заказе нет позиций</div></div>
+        {% endfor %}
+      </div>
+
+      <div class="total">Итого: {{ order.total }} сом</div>
+
+      <div class="return-box">
+        {% if order.returned %}
+          <div style="text-align:center; color:#c0392b; font-weight:600; font-size:18px;">↩ По этому заказу оформлен возврат</div>
+        {% else %}
+          <button class="btn-return" onclick="returnOrder()">↩ Оформить возврат</button>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div id="notify" class="notify"></div>
+
+  <script>
+    const ORDER_ID = {{ order.id }};
+    function csrf() {
+      const m = document.cookie.match(/csrftoken=([^;]+)/);
+      return m ? m[1] : "";
+    }
+    function notify(msg, isErr) {
+      const n = document.getElementById("notify");
+      n.textContent = msg;
+      n.className = "notify show" + (isErr ? " error" : "");
+      setTimeout(() => { n.className = "notify"; }, 2500);
+    }
+    function goBack() {
+      if (document.referrer && document.referrer.indexOf("/orders") !== -1) history.back();
+      else window.location.href = "/orders/";
+    }
+    async function reprintReceipt() {
+      try { await fetch(`/orders/${ORDER_ID}/receipt/reprint/`); notify("Чек отправлен на печать"); }
+      catch (e) { notify("Не удалось напечатать", true); }
+    }
+    async function callOrder() {
+      try { await fetch(`/orders/${ORDER_ID}/call/`); notify("Вызов отправлен"); }
+      catch (e) { notify("Ошибка вызова", true); }
+    }
+    async function callOrderEnglish() {
+      try { await fetch(`/orders/${ORDER_ID}/call-english/`); notify("English call sent"); }
+      catch (e) { notify("Ошибка вызова", true); }
+    }
+    async function returnOrder() {
+      if (!confirm("Оформить возврат по этому заказу? Будет создан фискальный чек возврата.")) return;
+      const reason = prompt("Причина возврата (необязательно):", "") || "";
+      try {
+        const res = await fetch(`/orders/${ORDER_ID}/return/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
+          body: JSON.stringify({ reason })
+        });
+        const d = await res.json().catch(() => ({}));
+        if (d.ok) {
+          notify("Возврат оформлен" + (d.fiscal ? " (чек возврата создан)" : ""));
+          setTimeout(() => { window.location.href = "/orders/"; }, 1200);
+        } else notify(d.error || "Ошибка возврата", true);
+      } catch (e) { notify("Ошибка возврата", true); }
+    }
+  </script>
+</body>
+</html>

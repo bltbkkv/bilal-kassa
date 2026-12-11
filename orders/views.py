@@ -2639,3 +2639,11 @@ def print_report(title, lines, printer=REPORT_PRINTER):
             print(f"[report-print] не удалось напечатать '{title}': {e}")
 
     _threading.Thread(target=_job, daemon=True, name="report-print").start()
+
+
+def edit_order(request, order_id):
+    """Просмотр содержимого пробитого заказа (только чтение). Добавление/отмена/
+    удаление позиций убраны; действие здесь — оформить возврат (через ФПО)."""
+    order = get_object_or_404(Order, id=order_id)
+    items = order.items.filter(cancelled=False, quantity__gt=0).select_related('product')
+    return render(request, 'edit_order.html', {'order': order, 'items': items})
