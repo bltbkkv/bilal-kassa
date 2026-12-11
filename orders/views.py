@@ -313,11 +313,14 @@ def print_receipt_view(request, order_id):
             pdc.TextOut(x + indent, y, line)
             y += line_height
 
-        # Заголовок — наименование организации из настроек (с запасным вариантом)
+        # Шапка: название бренда (крупно), затем юр.наименование и ИНН
         from .models import get_setting as _gs
-        _org = _gs("org_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+        _brand = _gs("brand_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+        _org = _gs("org_name", "")
         _inn = _gs("org_inn", "")
-        write(_org)
+        write(_brand)
+        if _org:
+            write(_org)
         if _inn:
             write(f"ИНН: {_inn}")
         write(f"Заказ №{order.id}")
@@ -1429,7 +1432,8 @@ def print_receipt_direct(order):
         # Шапка
         draw_center(pdc, y, f"ЗАКАЗ №{order_no}", size=60); y += 70
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        draw_center(pdc, y, "BILAL FRIED CHICKEN", size=36); y += 40
+        from .models import get_setting as _gs
+        draw_center(pdc, y, (_gs("brand_name", "Bilal Fried Chicken") or "Bilal Fried Chicken").upper(), size=36); y += 40
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
 
         # Оператор и время
@@ -2128,7 +2132,8 @@ def print_to_printer(
         y = 0
         draw_center(pdc, y, f"ЗАКАЗ №{order_no}", size=60); y += 70
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
-        draw_center(pdc, y, "BILAL FRIED CHICKEN", size=36); y += 40
+        from .models import get_setting as _gs
+        draw_center(pdc, y, (_gs("brand_name", "Bilal Fried Chicken") or "Bilal Fried Chicken").upper(), size=36); y += 40
         draw_center(pdc, y, FULL_LINE, size=28); y += line_h
 
         draw_text(pdc, x_name, y, f"Оператор: {operator_name}", size=28); y += line_h
@@ -2695,11 +2700,14 @@ def print_report(title, lines, printer=REPORT_PRINTER):
 
             x, y, lh = 10, 10, 30
             from .models import get_setting as _gs
-            _org = _gs("org_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+            _brand = _gs("brand_name", "Bilal Fried Chicken") or "Bilal Fried Chicken"
+            _org = _gs("org_name", "")
             _inn = _gs("org_inn", "")
             pdc.SelectObject(font_head)
-            pdc.TextOut(x, y, _org); y += 40
+            pdc.TextOut(x, y, _brand); y += 40
             pdc.SelectObject(font)
+            if _org:
+                pdc.TextOut(x, y, _org); y += lh
             if _inn:
                 pdc.TextOut(x, y, f"ИНН: {_inn}"); y += lh
             pdc.TextOut(x, y, now); y += lh
@@ -2730,6 +2738,7 @@ from .models import SETUP_FIELDS, SETUP_REQUIRED, is_setup_done, get_config, set
 
 # Раскладка мастера: секции и тип поля (для подсказок/валидации на фронте).
 SETUP_LAYOUT = [
+    ("Бренд для печати", [("brand_name", "text")]),
     ("Организация", [("org_name", "text"), ("org_inn", "text"), ("tax_mode", "text")]),
     ("Торговая точка", [("point_name", "text"), ("point_address", "text")]),
     ("ККМ / касса", [("kkm_reg_number", "text"), ("kkm_serial", "text"), ("kassa_number", "number")]),

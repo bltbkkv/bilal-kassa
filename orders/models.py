@@ -481,6 +481,8 @@ def set_setting(key, value):
 # Эти же ключи подхватывает админка (orders/admin.py SETTING_LABELS).
 # ─────────────────────────────────────────────────────────────────────────
 SETUP_FIELDS = {
+    # Бренд для печати на чеке (вывеска заведения)
+    "brand_name":      ("Название бренда (печать на чеке)", "Bilal Fried Chicken"),
     # Организация
     "org_name":        ("Наименование организации", ""),
     "org_inn":         ("ИНН организации", ""),
@@ -507,7 +509,7 @@ SETUP_FIELDS = {
 }
 
 # Поля, без которых мастер нельзя завершить.
-SETUP_REQUIRED = ("org_name", "org_inn", "point_address")
+SETUP_REQUIRED = ("brand_name", "org_name", "org_inn", "point_address")
 
 
 def is_setup_done():
