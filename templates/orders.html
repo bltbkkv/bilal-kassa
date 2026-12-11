@@ -169,49 +169,36 @@
       }
     }
 
-    // ----- Касса: смена, наличные, X/Z-отчёты (ФПО) -----
-    function fmtReport(r) {
-      return `Смена №${r.shift}${r.cashier ? ' · ' + r.cashier : ''} (${r.status === 'open' ? 'открыта' : 'закрыта'})\n`
-        + `\nПродажи: ${r.sales} сом (нал ${r.sales_cash}, карта ${r.sales_card}), чеков: ${r.sales_count}`
-        + `\nВозвраты: ${r.returns} сом (нал ${r.returns_cash}, карта ${r.returns_card}), шт: ${r.returns_count}`
-        + `\nВнесения: ${r.cash_in}   Изъятия: ${r.cash_out}`
-        + `\nНаличные в кассе: ${r.cash_drawer} сом`
-        + `\nИтого (продажи − возвраты): ${r.net} сом`;
-    }
-    async function kassaGet(url) {
-      const res = await fetch(url);
-      return res.json().catch(() => ({}));
-    }
-    async function xReport() {
-      const d = await kassaGet('/kassa/x/');
-      if (d.ok) alert('X-ОТЧЁТ (без гашения)\n\n' + fmtReport(d.report));
-      else alert(d.error || 'Ошибка');
-    }
-    async function zReport() {
-      if (!confirm('Снять Z-отчёт и закрыть смену? Итоги уйдут в ГНС, смена закроется.')) return;
-      const d = await kassaGet('/kassa/z/');
-      if (d.ok) alert('Z-ОТЧЁТ — смена закрыта\n\n' + fmtReport(d.report));
-      else alert(d.error || 'Ошибка');
-    }
-    async function zCopy() {
-      const d = await kassaGet('/kassa/z/copy/');
-      if (d.ok) alert('КОПИЯ Z-ОТЧЁТА\n\n' + fmtReport(d.report));
-      else alert(d.error || 'Ошибка');
-    }
-    async function cashOp(url, title) {
-      const v = prompt(title + ' — сумма (сом):', '');
-      if (v === null || v.trim() === '') return;
-      const res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount: v.trim() })
+    // ----- Просмотр содержимого пробитого заказа + возврат -----
+    let _modalOrderId = null;
+    function openOrderModal(order) {
+      _modalOrderId = order.id;
+      document.getElementById('m-num').textContent = order.receipt_number ?? '—';
+      document.getElementById('m-meta').textContent =
+        (order.order_type === 'delivery' ? 'Доставка' : 'На месте')
+        + (order.is_paid ? ' · оплачен' : ' · НЕ оплачен')
+        + (order.note ? ' · ' + order.note : '');
+      const ul = document.getElementById('m-items');
+      ul.innerHTML = '';
+      (order.items || []).forEach(it => {
+        const li = document.createElement('li');
+        li.textContent = it.name + (it.options ? ' (' + it.options + ')' : '')
+          + ' ×' + it.qty + ' — ' + it.total + ' сом';
+        ul.appendChild(li);
       });
-      const d = await res.json().catch(() => ({}));
-      if (d.ok) alert(title + ' оформлено: ' + d.total + ' сом');
-      else alert(d.error || 'Ошибка');
+      document.getElementById('m-total').textContent = 'Итого: ' + (order.total ?? '—') + ' сом';
+      document.getElementById('orderModal').style.display = 'flex';
     }
-    function cashIn() { cashOp('/kassa/cash-in/', 'Внесение'); }
-    function cashOut() { cashOp('/kassa/cash-out/', 'Изъятие'); }
+    function closeOrderModal() {
+      document.getElementById('orderModal').style.display = 'none';
+      _modalOrderId = null;
+    }
+    async function returnFromModal() {
+      if (_modalOrderId == null) return;
+      const id = _modalOrderId;
+      closeOrderModal();
+      await returnOrder(id);
+    }
 
     function setCellEmpty(cell) {
       cell.dataset.orderId = '';
@@ -237,18 +224,16 @@
       cell.querySelector('.order-label').textContent = 'Заказ №' + (order.receipt_number ?? '—');
       cell.querySelector('.order-name').textContent = order.note || '';
       const actions = cell.querySelector('.cell-actions');
-      // Заказ после создания не редактируется — клик по карточке больше ничего не открывает.
+      // Клик по карточке открывает просмотр содержимого заказа (возврат — внутри).
+      cell._order = order;
+      cell.onclick = () => openOrderModal(order);
+      cell.style.cursor = 'pointer';
 
       actions.innerHTML = '';
       const btn = document.createElement('button');
       btn.textContent = '❓';
       btn.onclick = (e) => { e.stopPropagation(); toggleProblem(null, order.id); };
       actions.appendChild(btn);
-
-      const retBtn = document.createElement('button');
-      retBtn.textContent = '↩ Возврат';
-      retBtn.onclick = (e) => { e.stopPropagation(); returnOrder(order.id); };
-      actions.appendChild(retBtn);
     }
   </script>
 </head>
@@ -262,14 +247,6 @@
   </header>
 
   <div class="container">
-    <div class="kassa-bar" style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0;">
-      <button type="button" onclick="xReport()">X-отчёт</button>
-      <button type="button" onclick="zReport()">Z-отчёт</button>
-      <button type="button" onclick="zCopy()">Копия Z</button>
-      <button type="button" onclick="cashIn()">Внесение</button>
-      <button type="button" onclick="cashOut()">Изъятие</button>
-    </div>
-
     <h2>Заказы — Готовятся</h2>
 
     <div id="orderGrid" class="order-grid">
@@ -291,7 +268,15 @@
           total: "{{ order.total|default_if_none:'' }}",
           is_paid: {{ order.is_paid|yesno:"true,false" }},
           order_type: "{{ order.order_type|default_if_none:'' }}",
-          note: "{{ order.note|default_if_none:''|escapejs }}"
+          note: "{{ order.note|default_if_none:''|escapejs }}",
+          items: [
+            {% for it in order.items.all %}{% if not it.cancelled %}
+            { name: "{{ it.product.name|default_if_none:'—'|escapejs }}",
+              qty: {{ it.quantity|default_if_none:0 }},
+              options: "{% if it.options %}{{ it.options|join:', '|escapejs }}{% endif %}",
+              total: "{{ it.line_total|default_if_none:'' }}" },
+            {% endif %}{% endfor %}
+          ]
         }{% if not forloop.last %},{% endif %}
         {% endfor %}
       ];
@@ -311,6 +296,20 @@
         }
       })();
     </script>
+  </div>
+
+  <!-- Просмотр содержимого пробитого заказа (внутри — кнопка возврата) -->
+  <div id="orderModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); align-items:center; justify-content:center; z-index:1000;">
+    <div style="background:#fff; color:#222; width:min(92vw,420px); max-height:80vh; overflow:auto; border-radius:12px; padding:16px;">
+      <h3 style="margin:0 0 8px;">Заказ №<span id="m-num"></span></h3>
+      <div id="m-meta" style="color:#555; font-size:14px; margin-bottom:8px;"></div>
+      <ul id="m-items" style="margin:0 0 10px; padding-left:18px; font-size:15px;"></ul>
+      <div id="m-total" style="font-weight:bold; margin-bottom:14px;"></div>
+      <div style="display:flex; gap:8px; justify-content:flex-end;">
+        <button onclick="returnFromModal()" style="background:#dc3545; color:#fff; border:none; border-radius:8px; padding:10px 16px; font-size:15px; cursor:pointer;">↩ Возврат</button>
+        <button onclick="closeOrderModal()" style="background:#6c757d; color:#fff; border:none; border-radius:8px; padding:10px 16px; font-size:15px; cursor:pointer;">Закрыть</button>
+      </div>
+    </div>
   </div>
 </body>
 </html>

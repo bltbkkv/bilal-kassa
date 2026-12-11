@@ -251,7 +251,7 @@ def print_receipt_view(request, order_id):
     PRINTER_CASH = "XP-80"   # кассовый принтер
     PRINTER_KITCHEN = "XP-80C (copy 1)"  # кухонный (можно указать другой, если есть)
 
-    def _print_on_printer(printer_name, items_filter=None):
+    def _print_on_printer(printer_name, kitchen_only=False):
         pdc = win32ui.CreateDC()
         pdc.CreatePrinterDC(printer_name)
         pdc.StartDoc(f"Чек №{order.id}")
@@ -272,10 +272,12 @@ def print_receipt_view(request, order_id):
         write(f"Дата: {order.order_time.strftime('%d.%m.%Y %H:%M')}")
         write("--------------------------------")
 
-        # Позиции заказа
+        # Позиции заказа. На кухонном чеке печатаем только те блюда, у которых
+        # в админке включён флаг «Печатать на кухонном чеке» (напитки/соусы и т.п.
+        # владелец может отключить — больше это не захардкожено по категориям).
         items = order.items.filter(cancelled=False)
-        if items_filter:
-            items = items.exclude(product__category__in=items_filter)
+        if kitchen_only:
+            items = items.filter(product__print_on_kitchen=True)
 
         for item in items:
             opts = f" ({', '.join(item.options)})" if item.options else ""
@@ -300,9 +302,11 @@ def print_receipt_view(request, order_id):
     except Exception as e:
         print(f"Ошибка печати на кассовом принтере: {e}")
 
-    # 🔹 Печатаем кухонный чек без напитков, соусов и макаронсов
+    # 🔹 Кухонный чек — только блюда с флагом «Печатать на кухонном чеке».
+    # Если таких в заказе нет — кухонный чек не печатаем вовсе.
     try:
-        _print_on_printer(PRINTER_KITCHEN, items_filter=["Напитки", "Соусы", "Макаронсы"])
+        if order.items.filter(cancelled=False, product__print_on_kitchen=True).exists():
+            _print_on_printer(PRINTER_KITCHEN, kitchen_only=True)
     except Exception as e:
         print(f"Ошибка печати на кухонном принтере: {e}")
 
@@ -382,8 +386,11 @@ def report_by_date(request):
     # --- POST (сформировать отчёт) ---
     if request.method == 'POST':
         if login_required:
+            from .models import get_setting
             password = request.POST.get('password')
-            if password == '28062006':
+            # Пароль берётся из настроек (владелец меняет его в админке, раздел
+            # «Настройки»). Если не задан — исторический пароль по умолчанию.
+            if password and password == get_setting('report_password', '28062006'):
                 request.session['report_access_granted'] = True
                 login_required = False
             else:

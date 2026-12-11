@@ -60,13 +60,16 @@ def _existing_categories():
 
 
 def _existing_roles():
-    return sorted(
+    # Дефолтные роли (кассир/админ) всегда есть в списке выбора — даже на пустой
+    # базе, где сотрудников ещё нет, — плюс все роли, уже заведённые в БД.
+    from .models import DEFAULT_ROLES
+    roles = set(DEFAULT_ROLES) | set(
         Employee.objects
         .exclude(role__isnull=True)
         .exclude(role='')
         .values_list('role', flat=True)
-        .distinct()
     )
+    return sorted(roles)
 
 
 class ProductAdminForm(forms.ModelForm):
@@ -77,7 +80,7 @@ class ProductAdminForm(forms.ModelForm):
         # created_at нигде в приложении не используется), показывать их
         # в форме только сбивает с толку.
         fields = [
-            'name', 'category', 'price', 'is_active',
+            'name', 'category', 'price', 'is_active', 'print_on_kitchen',
             'cost_price', 'ingredient_type', 'ingredient_usage',
         ]
         widgets = {
@@ -99,8 +102,9 @@ class EmployeeAdminForm(forms.ModelForm):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
-    list_display = ("name", "category", "price", "is_active")
-    list_filter = ("category", "is_active")
+    list_display = ("name", "category", "price", "is_active", "print_on_kitchen")
+    list_editable = ("print_on_kitchen",)
+    list_filter = ("category", "is_active", "print_on_kitchen")
     search_fields = ("name", "category")
     actions = ["soft_delete"]
 
@@ -109,7 +113,7 @@ class ProductAdmin(admin.ModelAdmin):
     # обычном добавлении блюда.
     fieldsets = (
         (None, {
-            "fields": ("name", "category", "price", "is_active"),
+            "fields": ("name", "category", "price", "is_active", "print_on_kitchen"),
         }),
         ("Дополнительно (для учёта себестоимости и остатков ингредиентов)", {
             "classes": ("collapse",),
@@ -173,3 +177,23 @@ class ShiftAdmin(admin.ModelAdmin):
     list_display = ("number", "status", "cashier", "opened_at", "closed_at")
     list_filter = ("status",)
     readonly_fields = ("number", "opened_at", "closed_at")
+
+
+# ===================== Настройки кассы =====================
+from .models import Setting
+
+# Понятные названия ключей для отображения в админке.
+SETTING_LABELS = {"report_password": "Пароль для входа в отчёты"}
+
+
+@admin.register(Setting)
+class SettingAdmin(admin.ModelAdmin):
+    list_display = ("pretty_key", "value")
+    readonly_fields = ("key",)
+
+    def pretty_key(self, obj):
+        return SETTING_LABELS.get(obj.key, obj.key)
+    pretty_key.short_description = "Настройка"
+
+    def has_delete_permission(self, request, obj=None):
+        return False  # настройки не удаляем, только меняем значение

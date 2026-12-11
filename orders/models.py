@@ -4,10 +4,18 @@ from django.utils import timezone
 from django.core.exceptions import ValidationError
 from .trusted_time import get_true_now_utc
 
+# Должности по умолчанию, которые предлагаются в выпадающем списке при создании
+# сотрудника (см. админку). Это не жёсткие роли в логике — просто подсказки для
+# выбора; можно вписать и свою. Значения в нижнем регистре, т.к. роль
+# нормализуется при сохранении, а проверки доступа сравнивают с нижним регистром.
+DEFAULT_ROLES = ["кассир", "админ"]
+
+
 class Employee(models.Model):
     id = models.AutoField(primary_key=True)
     name = models.CharField(max_length=100, null=True, blank=True, verbose_name="Имя")
-    role = models.CharField(max_length=50, null=True, blank=True, verbose_name="Должность")
+    role = models.CharField(max_length=50, null=True, blank=True, default='кассир',
+                            verbose_name="Должность")
     pin = models.CharField(max_length=10, null=True, blank=True, verbose_name="PIN-код")
     user = models.OneToOneField(User, on_delete=models.CASCADE, null=True, blank=True)  # исправил импорт
 
@@ -43,6 +51,7 @@ class Product(models.Model):
     cost_price = models.DecimalField(max_digits=10, decimal_places=2, default=0, verbose_name="Себестоимость")
     created_at = models.DateTimeField(null=True, verbose_name="Дата создания")
     is_active = models.BooleanField(default=True, verbose_name="Показывать в меню")
+    print_on_kitchen = models.BooleanField(default=True, verbose_name="Печатать на кухонном чеке")
 
     ingredient_type = models.CharField(
         max_length=50,
@@ -440,3 +449,27 @@ class FiscalReceipt(models.Model):
     @property
     def is_delivered(self) -> bool:
         return self.status == "sent"
+
+
+class Setting(models.Model):
+    """Простые настройки кассы (ключ-значение), которые владелец меняет в админке.
+    Сейчас здесь хранится пароль доступа к отчётам (ключ 'report_password')."""
+    key = models.CharField(max_length=50, unique=True, verbose_name="Ключ")
+    value = models.CharField(max_length=255, blank=True, default="", verbose_name="Значение")
+
+    class Meta:
+        db_table = "settings"
+        verbose_name = "Настройка"
+        verbose_name_plural = "Настройки"
+
+    def __str__(self):
+        return f"{self.key} = {self.value}"
+
+
+def get_setting(key, default=""):
+    row = Setting.objects.filter(key=key).first()
+    return row.value if row and row.value != "" else default
+
+
+def set_setting(key, value):
+    Setting.objects.update_or_create(key=key, defaults={"value": value})
