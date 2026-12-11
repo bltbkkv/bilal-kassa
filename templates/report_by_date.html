@@ -371,6 +371,8 @@
   </div>
 </div>
 
+  <script src="{% static 'js/ui-dialogs.js' %}"></script>
+
   <script>
     // Диапазон по умолчанию, посчитанный на СЕРВЕРЕ доверенным временем
     // (см. trusted_time.py), а не через new Date() в браузере — иначе
@@ -560,10 +562,10 @@
         if (data.ok && data.printed) {
           closeCancelModal();
         } else {
-          alert('Ошибка при печати чека');
+          uiAlert('Ошибка при печати чека', {type:'error'});
         }
       })
-      .catch(() => alert('Ошибка соединения с принтером'));
+      .catch(() => uiAlert('Ошибка соединения с принтером', {type:'error'}));
     }
   </script>
 
@@ -688,7 +690,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else _err('X-отчёт', d.error || 'Нет открытой смены');
   }
   async function zReport() {
-    if (!confirm('Снять Z-отчёт и закрыть смену? Итоги уйдут в ГНС, смена закроется.')) return;
+    if (!(await uiConfirm('Снять Z-отчёт и закрыть смену?\nИтоги уйдут в ГНС, смена закроется.', {okText:'Снять Z', danger:true}))) return;
     const d = await kassaGet('/kassa/z/');
     if (d.ok) showKassaModal('Z-отчёт', 'смена закрыта · ' + shiftSub(d.report), reportBody(d.report), '#b45309');
     else _err('Z-отчёт', d.error || 'Нет открытой смены');
@@ -699,7 +701,7 @@ document.addEventListener('DOMContentLoaded', () => {
     else _err('Копия Z-отчёта', d.error || 'Z-отчётов ещё не было');
   }
   async function cashOp(url, title, color) {
-    const v = prompt(title + ' — сумма (сом):', '');
+    const v = await uiPrompt(title + ' — сумма (сом):', '');
     if (v === null || v.trim() === '') return;
     const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: v.trim() }) });
     const d = await res.json().catch(() => ({}));

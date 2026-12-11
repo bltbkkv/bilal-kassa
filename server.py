@@ -22,6 +22,11 @@ def main():
 
     from django.core.management import call_command
     call_command("migrate", interactive=False, verbosity=1)
+    # Собираем статику (CSS/JS), чтобы WhiteNoise отдавал свежие файлы.
+    try:
+        call_command("collectstatic", interactive=False, verbosity=0)
+    except Exception as e:
+        print(f"[static] collectstatic пропущен: {e}")
 
     from waitress import serve
     from config.wsgi import application

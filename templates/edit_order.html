@@ -270,6 +270,8 @@
   </div>
 </div>
 
+<script src="{% static 'js/ui-dialogs.js' %}"></script>
+
 <script>
 /* ═══════════════ CSRF ═══════════════ */
 function getCookie(name) {
@@ -370,8 +372,8 @@ async function confirmPayment() {
 
 /* ═══════════════ ВОЗВРАТ ═══════════════ */
 async function refundOrder(orderId) {
-  if (!confirm('Оформить возврат по заказу №{{ order.receipt_number }}? Будет создан фискальный чек возврата.')) return;
-  var reason = prompt('Причина возврата (необязательно):', '') || '';
+  if (!(await uiConfirm('Оформить возврат по заказу №{{ order.receipt_number }}?\nБудет создан фискальный чек возврата.', {okText:'Оформить', danger:true}))) return;
+  var reason = (await uiPrompt('Причина возврата (необязательно):', '')) || '';
   try {
     var resp = await fetch('/orders/'+orderId+'/return/', {
       method:'POST',
@@ -395,7 +397,7 @@ async function markDelivery(orderId) {
   });
   var data = await resp.json();
   if (data.ok) window.location.href='/orders/';
-  else alert('Ошибка при установке доставки');
+  else uiAlert('Ошибка при установке доставки', {type:'error'});
 }
 
 function reprintReceipt(orderId) {

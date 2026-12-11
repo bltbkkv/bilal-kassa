@@ -117,6 +117,8 @@
 }
   </style>
 
+  <script src="{% static 'js/ui-dialogs.js' %}"></script>
+
   <script>
     async function markReady(orderId) {
       const resp = await fetch(`/orders/${orderId}/ready/`);
@@ -124,12 +126,12 @@
       if (data.ok) {
         const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
         if (cell) setCellEmpty(cell);
-      } else alert('Ошибка при смене статуса');
+      } else uiAlert('Ошибка при смене статуса', {type:'error'});
     }
 
     async function returnOrder(orderId) {
-      if (!confirm('Оформить возврат по этому заказу? Будет создан фискальный чек возврата.')) return;
-      const reason = prompt('Причина возврата (необязательно):', '') || '';
+      if (!(await uiConfirm('Оформить возврат по этому заказу?\nБудет создан фискальный чек возврата.', {okText:'Оформить', danger:true}))) return;
+      const reason = (await uiPrompt('Причина возврата (необязательно):', '')) || '';
       const resp = await fetch(`/orders/${orderId}/return/`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -137,16 +139,16 @@
       });
       const data = await resp.json().catch(() => ({}));
       if (data.ok) {
-        alert('Возврат оформлен' + (data.fiscal ? ' (фискальный чек возврата создан)' : ''));
+        uiAlert('Возврат оформлен' + (data.fiscal ? '\nФискальный чек возврата создан' : ''));
         const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
         if (cell) setCellEmpty(cell);
-      } else alert('Ошибка при оформлении возврата');
+      } else uiAlert('Ошибка при оформлении возврата', {type:'error'});
     }
 
     function reprintReceipt(orderId) {
       fetch(`/orders/${orderId}/receipt/reprint/`)
         .then(r => r.json())
-        .then(data => { if (data.ok) alert("Чек повторно напечатан"); });
+        .then(data => { if (data.ok) uiAlert("Чек повторно напечатан"); });
     }
 
     function callOrder(orderId) {
@@ -159,7 +161,7 @@
       const resp = await fetch(`/orders/${orderId}/toggle-paid/`);
       const data = await resp.json();
       if (!data.ok) {
-        alert('Ошибка при изменении статуса оплаты');
+        uiAlert('Ошибка при изменении статуса оплаты', {type:'error'});
         return;
       }
       const cell = document.querySelector(`.order-cell[data-order-id="${orderId}"]`);
