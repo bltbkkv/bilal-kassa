@@ -157,7 +157,6 @@
 <header class="topbar">
   <div class="brand">Bilal fried chicken</div>
   <div class="topbar-btns">
-    <button class="btn btn-primary"   onclick="reprintReceipt({{ order.id }})">🖨️ Чек</button>
     <button class="btn btn-primary"   onclick="callOrder({{ order.id }})">📢 Вызов</button>
     <button class="btn btn-primary"   onclick="callOrderEnglish({{ order.id }})">EN Call</button>
     <button class="btn btn-secondary" onclick="goBack()">⬅️ Назад</button>
@@ -401,13 +400,6 @@ async function markDelivery(orderId) {
   var data = await resp.json();
   if (data.ok) window.location.href='/orders/';
   else uiAlert('Ошибка при установке доставки', {type:'error'});
-}
-
-function reprintReceipt(orderId) {
-  fetch('/orders/'+orderId+'/receipt/reprint/')
-    .then(function(r){ return r.json(); })
-    .then(function(d){ notify(d.ok ? '🖨️ Чек напечатан!' : 'Ошибка печати', d.ok ? 'success' : 'error'); })
-    .catch(function(){ notify('Ошибка сети','error'); });
 }
 
 function callOrder(orderId) {
