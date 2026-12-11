@@ -6,130 +6,301 @@
   <title>Заказ №{{ order.receipt_number }}</title>
   <link rel="stylesheet" href="{% static 'style.css' %}">
   <style>
-    body { font-family: sans-serif; background: #f5f5f5; color: #222; margin: 0; }
-    .topbar { background: #222; color: white; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
-    .topbar .brand { font-size: 22px; font-weight: bold; }
-    .topbar .actions { display: flex; gap: 14px; flex-wrap: wrap; }
-    .btn { cursor: pointer; border: none; padding: 14px 22px; border-radius: 10px; font-size: 18px; }
-    .btn-primary { background: #007bff; color: white; }
-    .btn-secondary { background: #6c757d; color: white; }
-    .btn-danger { background: #dc3545; color: white; }
-    .wrap { max-width: 640px; margin: 24px auto; padding: 0 16px; }
-    .panel { background: white; padding: 24px; border-radius: 14px; box-shadow: 0 2px 10px rgba(0,0,0,0.08); }
-    .panel h3 { margin: 0 0 4px; font-size: 24px; }
-    .meta { color: #777; font-size: 15px; margin-bottom: 16px; }
-    .item-row { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-bottom: 1px solid #eee; font-size: 19px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 1024px;
+      height: 768px;
+      overflow: hidden;
+      font-family: 'Segoe UI', sans-serif;
+      background: #1e1e1e;
+      color: #f0f0f0;
+    }
+
+    /* ── ТОПБАР ── */
+    .topbar {
+      height: 60px;
+      background: #222;
+      padding: 0 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid #333;
+      flex-shrink: 0;
+    }
+    .brand { font-size: 18px; font-weight: bold; color: #fff; }
+    .topbar-btns { display: flex; gap: 8px; }
+    .btn {
+      cursor: pointer; border: none;
+      padding: 10px 18px; border-radius: 8px;
+      font-size: 15px; font-weight: bold;
+      transition: opacity .15s;
+    }
+    .btn:active { opacity: .75; }
+    .btn-primary   { background: #007bff; color: #fff; }
+    .btn-secondary { background: #555;    color: #fff; }
+    .btn-green     { background: #28a745; color: #fff; }
+    .btn-danger    { background: #dc3545; color: #fff; }
+    .btn-warning   { background: #ffc107; color: #222; }
+    .btn-small     { padding: 7px 12px; font-size: 14px; }
+
+    /* ── ОСНОВНОЙ КОНТЕНТ ── */
+    .content {
+      height: calc(768px - 60px);
+      display: flex;
+    }
+
+    /* ── ПАНЕЛЬ ЗАКАЗА — на весь экран ── */
+    .order-panel {
+      width: 100%;
+      background: #252525;
+      display: flex;
+      flex-direction: column;
+      padding: 20px;
+      height: 100%;
+    }
+
+    .order-title {
+      font-size: 20px;
+      font-weight: bold;
+      color: #fff;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #444;
+    }
+
+    .order-title .status-badge {
+      font-size: 12px;
+      font-weight: normal;
+      background: #28a745;
+      color: #fff;
+      padding: 3px 8px;
+      border-radius: 12px;
+      margin-left: 8px;
+      vertical-align: middle;
+    }
+    .order-title .status-badge.returned { background: #dc3545; }
+
+    /* ── СПИСОК ПОЗИЦИЙ ── */
+    #order-items {
+      flex: 1;
+      overflow-y: auto;
+      margin-bottom: 12px;
+    }
+    #order-items::-webkit-scrollbar { width: 4px; }
+    #order-items::-webkit-scrollbar-thumb { background: #555; border-radius: 4px; }
+
+    .item-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 0;
+      border-bottom: 1px solid #333;
+      font-size: 16px;
+    }
     .item-row:last-child { border-bottom: none; }
-    .item-row .qty { color: #666; font-size: 16px; margin: 0 10px; white-space: nowrap; }
-    .item-row .sum { font-weight: 600; white-space: nowrap; }
-    .item-opts { color: #888; font-size: 14px; }
-    .total { font-weight: bold; font-size: 24px; margin-top: 16px; text-align: right; }
-    .return-box { margin-top: 24px; }
-    .btn-return { width: 100%; background: #dc3545; color: white; font-size: 20px; padding: 18px; border-radius: 12px; font-weight: bold; }
-    .paid-tag { display:inline-block; padding:3px 10px; border-radius:20px; font-size:14px; }
-    .paid-yes { background:#e6f4ea; color:#1e7e34; }
-    .paid-no { background:#fdecea; color:#c0392b; }
-    .notify { position: fixed; bottom: 20px; right: 20px; background: #28a745; color: white; padding: 12px 20px; border-radius: 8px; font-size: 16px; opacity: 0; transition: opacity .3s; z-index: 9999; }
-    .notify.show { opacity: 1; }
+
+    .item-name  { color: #eee; flex: 1; }
+    .item-opts  { color: #888; font-size: 13px; }
+    .item-price { color: #ffc107; font-weight: bold; margin-left: 8px; white-space: nowrap; }
+
+    /* ── ИТОГ ── */
+    .order-total {
+      font-size: 22px;
+      font-weight: bold;
+      color: #4cff7e;
+      padding: 14px 0;
+      border-top: 2px solid #444;
+      border-bottom: 2px solid #444;
+      margin-bottom: 16px;
+    }
+
+    /* ── КНОПКИ ДЕЙСТВИЙ ── */
+    .action-btns {
+      display: flex;
+      gap: 10px;
+    }
+    .action-btns .btn {
+      flex: 1;
+      padding: 16px 8px;
+      font-size: 16px;
+      border-radius: 10px;
+      text-align: center;
+    }
+    .returned-note {
+      flex: 1; text-align: center; font-weight: bold;
+      color: #ff6b6b; padding: 16px 8px; font-size: 16px;
+    }
+
+    .notify {
+      position: fixed; bottom: 20px; right: 20px;
+      background: #28a745; color: #fff;
+      padding: 12px 20px; border-radius: 8px;
+      font-size: 15px; opacity: 0;
+      transition: opacity .3s; z-index: 9999;
+      pointer-events: none;
+    }
+    .notify.show  { opacity: 1; }
     .notify.error { background: #dc3545; }
+
+
+    /* ── АДАПТИВ ── */
+    @media (max-width: 900px) {
+      html, body { width: 100%; height: 100vh; overflow-x: hidden; overflow-y: auto; }
+      .content     { height: auto; }
+      .order-panel { height: auto; }
+    }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">Bilal fried chiken</div>
-    <div class="actions">
-      <button class="btn btn-primary" onclick="reprintReceipt()">🖨️ Чек</button>
-      <button class="btn btn-primary" onclick="callOrder()">📢 Вызов</button>
-      <button class="btn btn-primary" onclick="callOrderEnglish()">English Call</button>
-      <button class="btn btn-secondary" onclick="goBack()">⬅️ Назад</button>
-    </div>
-  </header>
 
-  <div class="wrap">
-    <div class="panel">
-      <h3>Заказ №{{ order.receipt_number }}</h3>
-      <div class="meta">
-        {% if order.order_type == 'delivery' %}Доставка{% else %}На месте{% endif %}
-        · {% if order.is_paid %}<span class="paid-tag paid-yes">оплачен</span>{% else %}<span class="paid-tag paid-no">не оплачен</span>{% endif %}
-        {% if order.employee %} · кассир: {{ order.employee.name }}{% endif %}
-        {% if order.note %} · {{ order.note }}{% endif %}
-      </div>
-
-      <div id="order-items">
-        {% for it in items %}
-          <div class="item-row">
-            <div>
-              {{ it.product.name }}
-              {% if it.options %}<div class="item-opts">{{ it.options|join:", " }}</div>{% endif %}
-            </div>
-            <div style="display:flex; align-items:baseline;">
-              <span class="qty">× {{ it.quantity }}</span>
-              <span class="sum">{{ it.line_total }} сом</span>
-            </div>
-          </div>
-        {% empty %}
-          <div class="item-row"><div>В заказе нет позиций</div></div>
-        {% endfor %}
-      </div>
-
-      <div class="total">Итого: {{ order.total }} сом</div>
-
-      <div class="return-box">
-        {% if order.returned %}
-          <div style="text-align:center; color:#c0392b; font-weight:600; font-size:18px;">↩ По этому заказу оформлен возврат</div>
-        {% else %}
-          <button class="btn-return" onclick="returnOrder()">↩ Оформить возврат</button>
-        {% endif %}
-      </div>
-    </div>
+<header class="topbar">
+  <div class="brand">Bilal fried chicken</div>
+  <div class="topbar-btns">
+    <button class="btn btn-primary"   onclick="reprintReceipt({{ order.id }})">🖨️ Чек</button>
+    <button class="btn btn-primary"   onclick="callOrder({{ order.id }})">📢 Вызов</button>
+    <button class="btn btn-primary"   onclick="callOrderEnglish({{ order.id }})">EN Call</button>
+    <button class="btn btn-secondary" onclick="goBack()">⬅️ Назад</button>
+    <audio id="order-audio-kz" hidden></audio>
   </div>
+</header>
 
-  <div id="notify" class="notify"></div>
+<div class="content">
 
-  <script>
-    const ORDER_ID = {{ order.id }};
-    function csrf() {
-      const m = document.cookie.match(/csrftoken=([^;]+)/);
-      return m ? m[1] : "";
+  <!-- ════════════════════════════════
+       ПАНЕЛЬ ЗАКАЗА — состав (только просмотр)
+       ════════════════════════════════ -->
+  <div class="order-panel">
+
+    <div class="order-title">
+      Заказ №{{ order.receipt_number }}
+      {% if order.returned %}
+        <span class="status-badge returned">↩ Возврат оформлен</span>
+      {% elif order.is_paid %}
+        <span class="status-badge">✅ Оплачен</span>
+      {% endif %}
+    </div>
+
+    <div id="order-items">
+      {% for it in items %}
+        <div class="item-row" data-item-id="{{ it.id }}">
+          <div class="item-name">
+            {{ it.product.name }} × {{ it.quantity }}
+            {% if it.options %}<div class="item-opts">{{ it.options|join:", " }}</div>{% endif %}
+          </div>
+          <div class="item-price">{{ it.line_total }} сом</div>
+        </div>
+      {% empty %}
+        <div class="item-row"><div class="item-name">В заказе нет позиций</div></div>
+      {% endfor %}
+    </div>
+
+    <div class="order-total">
+      Итого: <span id="order-total">{{ order.total }}</span> сом
+    </div>
+
+    <div class="action-btns">
+      {% if order.returned %}
+        <div class="returned-note">↩ По этому заказу уже оформлен возврат</div>
+      {% else %}
+        <button class="btn btn-danger"
+                onclick="refundOrder({{ order.id }})">🔄 Возврат</button>
+        <button class="btn btn-warning"
+                onclick="markDelivery({{ order.id }})">🚚 Доставка</button>
+      {% endif %}
+    </div>
+
+  </div>
+</div><!-- /content -->
+
+<div id="notify" class="notify"></div>
+
+<script>
+/* ═══════════════ CSRF ═══════════════ */
+function getCookie(name) {
+  var v = null;
+  document.cookie.split(';').forEach(function(c) {
+    c = c.trim();
+    if (c.startsWith(name + '=')) v = decodeURIComponent(c.slice(name.length + 1));
+  });
+  return v;
+}
+var csrftoken = getCookie('csrftoken');
+
+/* ═══════════════ УВЕДОМЛЕНИЕ ═══════════════ */
+function notify(msg, type) {
+  var box = document.getElementById('notify');
+  if (!box) return;
+  box.textContent = msg;
+  box.className = 'notify ' + (type === 'error' ? 'error ' : '') + 'show';
+  clearTimeout(box._t);
+  box._t = setTimeout(function(){ box.className = 'notify'; }, 2500);
+}
+
+/* ═══════════════ НАЗАД ═══════════════ */
+function goBack() {
+  window.location.href = '/orders/';
+}
+
+/* ═══════════════ ВОЗВРАТ ═══════════════ */
+async function refundOrder(orderId) {
+  if (!confirm('Оформить возврат по заказу №{{ order.receipt_number }}? Будет создан фискальный чек возврата.')) return;
+  var reason = prompt('Причина возврата (необязательно):', '') || '';
+  try {
+    var resp = await fetch('/orders/'+orderId+'/return/', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','X-CSRFToken':csrftoken},
+      body:JSON.stringify({reason:reason})
+    });
+    var data = await resp.json();
+    if (data.ok) {
+      notify('Возврат оформлен' + (data.fiscal ? ' — чек возврата пробит' : ''), 'success');
+      setTimeout(function(){ window.location.href='/orders/'; }, 1200);
+    } else {
+      notify(data.error || 'Ошибка возврата', 'error');
     }
-    function notify(msg, isErr) {
-      const n = document.getElementById("notify");
-      n.textContent = msg;
-      n.className = "notify show" + (isErr ? " error" : "");
-      setTimeout(() => { n.className = "notify"; }, 2500);
-    }
-    function goBack() {
-      if (document.referrer && document.referrer.indexOf("/orders") !== -1) history.back();
-      else window.location.href = "/orders/";
-    }
-    async function reprintReceipt() {
-      try { await fetch(`/orders/${ORDER_ID}/receipt/reprint/`); notify("Чек отправлен на печать"); }
-      catch (e) { notify("Не удалось напечатать", true); }
-    }
-    async function callOrder() {
-      try { await fetch(`/orders/${ORDER_ID}/call/`); notify("Вызов отправлен"); }
-      catch (e) { notify("Ошибка вызова", true); }
-    }
-    async function callOrderEnglish() {
-      try { await fetch(`/orders/${ORDER_ID}/call-english/`); notify("English call sent"); }
-      catch (e) { notify("Ошибка вызова", true); }
-    }
-    async function returnOrder() {
-      if (!confirm("Оформить возврат по этому заказу? Будет создан фискальный чек возврата.")) return;
-      const reason = prompt("Причина возврата (необязательно):", "") || "";
-      try {
-        const res = await fetch(`/orders/${ORDER_ID}/return/`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "X-CSRFToken": csrf() },
-          body: JSON.stringify({ reason })
-        });
-        const d = await res.json().catch(() => ({}));
-        if (d.ok) {
-          notify("Возврат оформлен" + (d.fiscal ? " (чек возврата создан)" : ""));
-          setTimeout(() => { window.location.href = "/orders/"; }, 1200);
-        } else notify(d.error || "Ошибка возврата", true);
-      } catch (e) { notify("Ошибка возврата", true); }
-    }
-  </script>
+  } catch(e) { notify('Ошибка сети', 'error'); }
+}
+
+/* ═══════════════ ДОСТАВКА / ПЕЧАТЬ / ВЫЗОВ ═══════════════ */
+async function markDelivery(orderId) {
+  var resp = await fetch('/orders/'+orderId+'/delivery/', {
+    method:'POST', headers:{'X-CSRFToken':csrftoken}
+  });
+  var data = await resp.json();
+  if (data.ok) window.location.href='/orders/';
+  else alert('Ошибка при установке доставки');
+}
+
+function reprintReceipt(orderId) {
+  fetch('/orders/'+orderId+'/receipt/reprint/')
+    .then(function(r){ return r.json(); })
+    .then(function(d){ notify(d.ok ? '🖨️ Чек напечатан!' : 'Ошибка печати', d.ok ? 'success' : 'error'); })
+    .catch(function(){ notify('Ошибка сети','error'); });
+}
+
+function callOrder(orderId) {
+  fetch('/orders/'+orderId+'/call/')
+    .then(function(r){ return r.json(); })
+    .then(function(d){ if (d.ok) notify('📢 Вызов!'); })
+    .catch(function(){ notify('Ошибка вызова','error'); });
+}
+
+async function callOrderEnglish(orderId) {
+  try {
+    var r = await fetch('/orders/'+orderId+'/call-english/', {
+      method:'POST', headers:{'X-CSRFToken':csrftoken}
+    });
+    notify(r.ok ? '🔊 English call!' : '❌ Error', r.ok ? 'success' : 'error');
+  } catch(e){ notify('⚠️ Network error','error'); }
+}
+
+function callOrderKZ(orderId) {
+  var a = document.getElementById('order-audio-kz');
+  a.src = '/orders/'+orderId+'/call_kz/';
+  a.play();
+}
+</script>
+
 </body>
 </html>

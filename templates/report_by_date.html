@@ -44,6 +44,41 @@
       color: black;
     }
 
+    /* ── Кассовые отчёты ФПО ── */
+    .kassa-card {
+      margin-top: 18px;
+      background: #252525;
+      border: 1px solid #3a3a3a;
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .kassa-card h2 {
+      margin: 0 0 12px;
+      font-size: 18px;
+      color: #ffc107;
+    }
+    .kassa-reports {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 10px;
+    }
+    .kassa-reports .kbtn {
+      border: none;
+      border-radius: 10px;
+      padding: 16px 12px;
+      font-size: 17px;
+      font-weight: 600;
+      color: #fff;
+      cursor: pointer;
+      transition: opacity .15s;
+    }
+    .kassa-reports .kbtn:active { opacity: .8; }
+    .kbtn-x    { background: #2563eb; }
+    .kbtn-z    { background: #b45309; }
+    .kbtn-copy { background: #6b7280; }
+    .kbtn-in   { background: #059669; }
+    .kbtn-out  { background: #dc2626; }
+
     .container {
       padding: 20px;
       height: calc(100vh - 60px);
@@ -253,13 +288,15 @@
       </div>
 
       <!-- Кассовые отчёты ФПО: X/Z, копия, внесение/изъятие -->
-      <h2 style="margin-top:18px;">Кассовые отчёты (ФПО)</h2>
-      <div class="kassa-reports" style="display:flex; gap:10px; flex-wrap:wrap;">
-        <button type="button" onclick="xReport()">X-отчёт</button>
-        <button type="button" onclick="zReport()">Z-отчёт</button>
-        <button type="button" onclick="zCopy()">Копия Z</button>
-        <button type="button" onclick="cashIn()">Внесение</button>
-        <button type="button" onclick="cashOut()">Изъятие</button>
+      <div class="kassa-card">
+        <h2>Кассовые отчёты (ФПО)</h2>
+        <div class="kassa-reports">
+          <button type="button" class="kbtn kbtn-x"    onclick="xReport()">X-отчёт</button>
+          <button type="button" class="kbtn kbtn-z"    onclick="zReport()">Z-отчёт</button>
+          <button type="button" class="kbtn kbtn-copy" onclick="zCopy()">Копия Z</button>
+          <button type="button" class="kbtn kbtn-in"   onclick="cashIn()">＋ Внесение</button>
+          <button type="button" class="kbtn kbtn-out"  onclick="cashOut()">－ Изъятие</button>
+        </div>
       </div>
     {% endif %}
   </div>
