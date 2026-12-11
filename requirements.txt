@@ -19,10 +19,10 @@ pytz==2024.2
 tzdata==2024.2
 
 # Order number voice (plays ready-made WAV)
-# numpy 2.1.3 ships prebuilt wheels for Python 3.10-3.13, so pip never tries to
-# compile it (old 1.26.4 had no 3.13 wheel -> it built from source and failed
-# without a C compiler). API we use (frombuffer/clip/zeros/astype) is unchanged.
-numpy==2.1.3
+# numpy pinned to 1.26.4 to match production (Python 3.10). It has prebuilt
+# wheels for 3.10/3.11, so pip does not compile from source. If you ever run
+# Python 3.13, use numpy 2.1.3 instead (1.26.4 has no 3.13 wheel).
+numpy==1.26.4
 sounddevice==0.4.7
 
 # Receipt printing on Windows
