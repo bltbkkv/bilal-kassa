@@ -626,6 +626,21 @@ document.addEventListener('DOMContentLoaded', () => {
     const res = await fetch(url);
     return res.json().catch(() => ({}));
   }
+  function kassaCsrf() {
+    var m = document.cookie.match(/csrftoken=([^;]+)/);
+    return m ? m[1] : '';
+  }
+  async function askAdminPin() {
+    return await uiPrompt('PIN администратора:', '', {title:'Доступ администратора', password:true, okText:'Подтвердить'});
+  }
+  async function kassaPost(url, body) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRFToken': kassaCsrf() },
+      body: JSON.stringify(body || {})
+    });
+    return { status: res.status, data: await res.json().catch(() => ({})) };
+  }
   function _krOverlay() {
     let o = document.getElementById('kr-overlay');
     if (o) return o;
@@ -691,20 +706,28 @@ document.addEventListener('DOMContentLoaded', () => {
   }
   async function zReport() {
     if (!(await uiConfirm('Снять Z-отчёт и закрыть смену?\nИтоги уйдут в ГНС, смена закроется.', {okText:'Снять Z', danger:true}))) return;
-    const d = await kassaGet('/kassa/z/');
+    const pin = await askAdminPin(); if (pin === null) return;
+    const r = await kassaPost('/kassa/z/', {admin_pin: pin});
+    if (r.status === 403) { _err('Z-отчёт', 'Неверный PIN администратора'); return; }
+    const d = r.data;
     if (d.ok) showKassaModal('Z-отчёт', 'смена закрыта · ' + shiftSub(d.report), reportBody(d.report), '#b45309');
     else _err('Z-отчёт', d.error || 'Нет открытой смены');
   }
   async function zCopy() {
-    const d = await kassaGet('/kassa/z/copy/');
+    const pin = await askAdminPin(); if (pin === null) return;
+    const r = await kassaPost('/kassa/z/copy/', {admin_pin: pin});
+    if (r.status === 403) { _err('Копия Z-отчёта', 'Неверный PIN администратора'); return; }
+    const d = r.data;
     if (d.ok) showKassaModal('Копия Z-отчёта', shiftSub(d.report), reportBody(d.report), '#6b7280');
     else _err('Копия Z-отчёта', d.error || 'Z-отчётов ещё не было');
   }
   async function cashOp(url, title, color) {
     const v = await uiPrompt(title + ' — сумма (сом):', '');
     if (v === null || v.trim() === '') return;
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount: v.trim() }) });
-    const d = await res.json().catch(() => ({}));
+    const pin = await askAdminPin(); if (pin === null) return;
+    const r = await kassaPost(url, {amount: v.trim(), admin_pin: pin});
+    if (r.status === 403) { _err(title, 'Неверный PIN администратора'); return; }
+    const d = r.data;
     if (d.ok) showKassaModal(title, '', '<div style="font-size:22px;text-align:center;padding:14px 0;">Оформлено: <b>' + d.total + ' сом</b></div>', color);
     else _err(title, d.error || 'Ошибка');
   }

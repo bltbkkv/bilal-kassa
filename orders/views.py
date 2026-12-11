@@ -126,6 +126,37 @@ def _admin_by_pin(pin, request=None):
     return None
 
 
+import functools as _functools
+
+
+def _extract_admin_pin(request):
+    """Достаёт PIN администратора из тела (JSON admin_pin), POST или GET."""
+    pin = request.POST.get('admin_pin') or request.GET.get('admin_pin')
+    if not pin and request.body:
+        try:
+            pin = (json.loads(request.body.decode('utf-8')) or {}).get('admin_pin')
+        except Exception:
+            pin = None
+    return pin
+
+
+def admin_pin_required(view):
+    """Гейт денежных/фискальных операций: пускает только по PIN администратора
+    (с защитой от перебора). Без верного PIN — 403. Заодно защищает от CSRF:
+    без знания PIN поддельный запрос ничего не сделает."""
+    @_functools.wraps(view)
+    def _wrapped(request, *args, **kwargs):
+        emp = _admin_by_pin(_extract_admin_pin(request), request)
+        if not emp:
+            return JsonResponse(
+                {"ok": False, "need_admin": True, "error": "Требуется PIN администратора"},
+                status=403,
+            )
+        request.admin_emp = emp
+        return view(request, *args, **kwargs)
+    return _wrapped
+
+
 @csrf_exempt
 @require_POST
 def submit_order(request):
@@ -988,6 +1019,7 @@ def cancel_order(request, order_id):
 
 
 @csrf_exempt
+@admin_pin_required
 def return_order(request, order_id):
     """Возврат заказа через ФПО. Если по заказу был фискальный чек продажи —
     оформляется фискальный чек возврата прихода (уходит в очередь ГНС). Если
@@ -2493,6 +2525,7 @@ def x_report_view(request):
 
 
 @csrf_exempt
+@admin_pin_required
 def z_report_view(request):
     """Z-отчёт (с гашением) — закрывает смену, фискальный документ в ГНС."""
     data = _fiscal.z_report(by=_current_emp(request))
@@ -2504,6 +2537,7 @@ def z_report_view(request):
 
 
 @csrf_exempt
+@admin_pin_required
 def z_copy_view(request):
     """Копия последнего Z-отчёта."""
     data = _fiscal.last_z_report()
@@ -2533,6 +2567,7 @@ def _print_cash(title, r, emp, note):
 
 
 @csrf_exempt
+@admin_pin_required
 def cash_in_view(request):
     """Внесение наличных."""
     amount, note = _cash_body(request)
@@ -2546,6 +2581,7 @@ def cash_in_view(request):
 
 
 @csrf_exempt
+@admin_pin_required
 def cash_out_view(request):
     """Изъятие наличных."""
     amount, note = _cash_body(request)

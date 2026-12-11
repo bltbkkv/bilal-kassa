@@ -374,12 +374,15 @@ async function confirmPayment() {
 async function refundOrder(orderId) {
   if (!(await uiConfirm('Оформить возврат по заказу №{{ order.receipt_number }}?\nБудет создан фискальный чек возврата.', {okText:'Оформить', danger:true}))) return;
   var reason = (await uiPrompt('Причина возврата (необязательно):', '')) || '';
+  var pin = await uiPrompt('PIN администратора:', '', {title:'Доступ администратора', password:true, okText:'Подтвердить'});
+  if (pin === null) return;
   try {
     var resp = await fetch('/orders/'+orderId+'/return/', {
       method:'POST',
       headers:{'Content-Type':'application/json','X-CSRFToken':csrftoken},
-      body:JSON.stringify({reason:reason})
+      body:JSON.stringify({reason:reason, admin_pin:pin})
     });
+    if (resp.status === 403) { uiAlert('Неверный PIN администратора', {type:'error'}); return; }
     var data = await resp.json();
     if (data.ok) {
       notify('Возврат оформлен' + (data.fiscal ? ' — чек возврата пробит' : ''), 'success');

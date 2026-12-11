@@ -57,7 +57,8 @@
       var html = '<div class="uidlg-title">' + title + '</div>' +
                  '<div class="uidlg-msg">' + message + '</div>';
       if (mode === 'prompt') {
-        html += '<input class="uidlg-input" type="text">';
+        html += '<input class="uidlg-input" type="' + (opts.password ? 'password' : 'text') +
+                '" inputmode="' + (opts.password ? 'numeric' : 'text') + '">';
       }
       var okText = opts.okText || (mode === 'confirm' ? 'Да' : mode === 'prompt' ? 'ОК' : 'ОК');
       var cancelText = opts.cancelText || 'Отмена';
